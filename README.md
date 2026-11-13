@@ -1,0 +1,128 @@
+# URL Shortener Microservice
+
+A URL shortener (like Bitly) built with Django and Django REST Framework. It
+turns a long URL into a short code and redirects the short code back to the
+original URL.
+
+![Python](https://img.shields.io/badge/python-3.11%2B-blue)
+![Django](https://img.shields.io/badge/Django-5.2%20LTS-0C4B33)
+![Coverage](https://img.shields.io/badge/coverage-100%25-brightgreen)
+
+## Architecture
+
+```mermaid
+graph TD
+    Client((Client)) -->|HTTP request| Views
+
+    subgraph Docker["Docker Compose"]
+        subgraph Web["web container"]
+            subgraph Gunicorn["Gunicorn 8000"]
+                Views(Django Views)
+            end
+            Service(Short Code Service)
+        end
+
+        subgraph Db["db container"]
+            DB[(PostgreSQL 5432<br/>postgres_data volume)]
+        end
+    end
+
+    Views -->|create| Service
+    Service --> DB
+    Views -.->|redirect| DB
+    Views -->|201 / 302 / JSON errors| Client
+```
+
+## Setup
+
+```bash
+git clone https://github.com/Molyceo12/AmaliTech_Python_Backend_Labs.git
+cd AmaliTech_Python_Backend_Labs/DJANGO/url-shortener-microservice
+cp .env.example .env              # SECRET_KEY, ALLOWED_HOSTS, POSTGRES_*
+```
+
+With Docker (Gunicorn + PostgreSQL 16):
+
+```bash
+docker compose up --build -d
+```
+
+Without Docker (SQLite):
+
+```bash
+python -m pip install poetry
+python -m poetry install
+python -m poetry run python manage.py migrate
+python -m poetry run python manage.py runserver
+```
+
+Tests and code checks:
+
+```bash
+python -m poetry run python -m pytest --cov                 # run the tests with coverage
+python -m poetry run python -m pre_commit run --all-files   # pre-commit hooks: ruff, Black, pylint, mypy
+```
+
+Swagger UI: http://localhost:8000/api/docs/
+
+## API endpoints
+
+| Method | Route | What it does |
+|---|---|---|
+| `POST` | `/api/v1/urls/` | creates a short URL |
+| `GET` | `/<short_code>/` | redirects to the original URL |
+| `GET` | `/api/docs/` | Swagger UI |
+| `GET` | `/api/schema/` | OpenAPI schema |
+
+```bash
+curl -X POST http://localhost:8000/api/v1/urls/ \
+     -H "Content-Type: application/json" \
+     -d '{"original_url": "https://www.djangoproject.com/start/"}'
+```
+
+```json
+{
+  "status_code": 201,
+  "message": "Created",
+  "detail": {
+    "original_url": "https://www.djangoproject.com/start/",
+    "short_code": "M1gmaSk",
+    "short_url": "http://localhost:8000/M1gmaSk/",
+    "created_at": "2026-10-30T12:23:36.052396Z"
+  }
+}
+```
+
+| Status | When |
+|---|---|
+| `201` | short URL created |
+| `302` | redirect to the original URL |
+| `400` | invalid or missing URL |
+| `404` | unknown short code or route |
+| `405` | wrong HTTP method |
+| `500` | server error (logged, never shown to the client) |
+
+### Response format
+
+Every JSON response, success or error, has the same 3 keys:
+
+| Key | Value |
+|---|---|
+| `status_code` | the HTTP status, e.g. `201` |
+| `message` | its HTTP reason, e.g. `Created`, `Not Found` |
+| `detail` | the data, or the error (a field dict for `400`) |
+
+```json
+{"status_code": 404, "message": "Not Found", "detail": "Short code not found."}
+```
+
+A renderer (`url_shortener/renderers.py`) adds this wrapper to every API response,
+so new endpoints and new status codes need no extra code. Django's own error pages
+(`400`, `403`, `404`, `500`) use the same shape. Only a `302` redirect and a
+`204` (no body allowed) are not wrapped.
+
+### Versioning
+
+The API lives under `/api/v1/`, set once in `url_shortener/urls.py`. The redirect
+`/<short_code>/` is not versioned, so short links stay short and never break when
+the API version changes.
