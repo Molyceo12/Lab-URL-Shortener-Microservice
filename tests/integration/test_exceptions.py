@@ -8,6 +8,7 @@ import pytest
 from django.db import DatabaseError
 from django.test import Client, RequestFactory
 
+from tests.helpers import owner
 from url_shortener.exceptions import bad_request, permission_denied, server_error
 
 SERVER_ERROR = {
@@ -37,10 +38,11 @@ def test_crash_returns_json_500_and_logs(
 ) -> None:
     """A database error in the API or the redirect → JSON 500 + logged traceback."""
     # A fake database call that fails, and remembers it was called.
+    data = {"original_url": "https://example.com/", "owner": owner().pk}
     crash = MagicMock(side_effect=DatabaseError("database is down"))
     monkeypatch.setattr(target, crash)
     method, path = call
-    response = getattr(client, method)(path, {"original_url": "https://example.com/"})
+    response = getattr(client, method)(path, data)
     crash.assert_called_once()
     assert response.status_code == 500
     assert response.json() == SERVER_ERROR

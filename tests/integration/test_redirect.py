@@ -7,13 +7,16 @@ from django.test import Client
 from django.utils import timezone
 
 from shortener.models import Click, ShortURL
-from tests.helpers import expire
+from tests.helpers import expire, owner
 
 
 def _url(**fields: object) -> ShortURL:
     """Save ``abc1234`` pointing at ``https://example.com/long``."""
     return ShortURL.objects.create(
-        original_url="https://example.com/long", short_code="abc1234", **fields
+        original_url="https://example.com/long",
+        short_code="abc1234",
+        owner=owner(),
+        **fields,
     )
 
 

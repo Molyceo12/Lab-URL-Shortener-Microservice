@@ -25,11 +25,7 @@ class ShortURL(models.Model):
     # null=True: many URLs have no alias, and unique allows many NULLs.
     custom_alias = models.CharField(max_length=50, unique=True, null=True, blank=True)
     owner = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
-        null=True,
-        blank=True,
-        related_name="short_urls",
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="short_urls"
     )
     is_active = models.BooleanField(default=True)
     expires_at = models.DateTimeField(null=True, blank=True)
@@ -58,16 +54,10 @@ class ShortURL(models.Model):
                 | models.Q(expires_at__gt=models.F("created_at")),
                 name="expires_after_created",
             ),
-            # One short URL per owner per long URL. NULLs never clash, so rows
-            # without an owner need the second, partial rule.
+            # One short URL per owner per long URL.
             models.UniqueConstraint(
                 fields=["owner", "original_url"],
                 name="one_short_url_per_owner_and_url",
-            ),
-            models.UniqueConstraint(
-                fields=["original_url"],
-                condition=models.Q(owner__isnull=True),
-                name="one_short_url_per_url_without_owner",
             ),
         ]
 

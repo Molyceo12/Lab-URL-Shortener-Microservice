@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from accounts.models import User
 from shortener.models import Click, ShortURL, Tag
-from tests.helpers import expire
+from tests.helpers import expire, owner
 
 pytestmark = pytest.mark.django_db
 
@@ -22,12 +22,13 @@ def _url(code: str = "abc1234", **fields: Any) -> ShortURL:
     """Save a short URL with the given code."""
     # Each code gets its own long URL: one owner keeps one row per long URL.
     fields.setdefault("original_url", f"https://example.com/{code}/")
+    fields.setdefault("owner", owner())
     return ShortURL.objects.create(short_code=code, **fields)
 
 
 def _post(client: Client, **data: Any) -> Any:
     """POST JSON to ``/api/v1/urls/`` with a valid URL plus ``data``."""
-    body = {"original_url": "https://example.com/abc1234/", **data}
+    body = {"original_url": "https://example.com/abc1234/", "owner": owner().pk, **data}
     return client.post("/api/v1/urls/", body, content_type="application/json")
 
 
@@ -57,12 +58,39 @@ def test_create_with_alias_expiry_tags_and_details(client: Client) -> None:
 
 
 def test_client_cannot_set_read_only_fields(client: Client) -> None:
-    """``owner``, ``short_code`` and ``click_count`` are ignored on input."""
-    User.objects.create_user(email="ana@example.com", username="ana")
-    response = _post(client, owner="ana@example.com", short_code="mine", click_count=9)
+    """``short_code`` and ``click_count`` are ignored on input."""
+    response = _post(client, short_code="mine", click_count=9)
     detail = response.json()["detail"]
-    assert (detail["owner"], detail["click_count"]) == (None, 0)
+    assert (detail["owner"], detail["click_count"]) == (owner().pk, 0)
     assert detail["short_code"] != "mine"
+
+
+def test_create_with_an_owner_id_saves_the_owner(client: Client) -> None:
+    """The id from register or login makes the user the owner."""
+    user = User.objects.create_user(email="ana@example.com", username="ana")
+    response = _post(client, owner=user.pk)
+    assert response.status_code == 201
+    assert response.json()["detail"]["owner"] == user.pk
+    assert ShortURL.objects.get().owner == user
+
+
+@pytest.mark.parametrize("sent", [999, None])
+def test_unknown_or_missing_owner_returns_400(client: Client, sent: int | None) -> None:
+    """Every short URL needs an owner who is a saved user."""
+    response = _post(client, owner=sent)
+    assert response.status_code == 400
+    assert "owner" in response.json()["detail"]
+    assert not ShortURL.objects.exists()
+
+
+def test_patch_cannot_change_the_owner(client: Client) -> None:
+    """The owner is set once, on create."""
+    user = User.objects.create_user(email="ana@example.com", username="ana")
+    _url()
+    client.patch(
+        "/api/v1/urls/abc1234/", {"owner": user.pk}, content_type="application/json"
+    )
+    assert ShortURL.objects.get().owner == owner()
 
 
 @pytest.mark.parametrize(("method", "taken"), [("post", "docs"), ("patch", "docs")])
@@ -152,7 +180,7 @@ def test_new_alias_replaces_the_old_one_on_the_same_row(client: Client) -> None:
 
 
 def test_another_owner_gets_their_own_row(client: Client) -> None:
-    """The rule is per owner: a user's row doesn't block an anonymous one."""
+    """The rule is per owner: one user's row doesn't block another user."""
     user = User.objects.create_user(email="ana@example.com", username="ana")
     _url(owner=user)
     response = _post(client)
@@ -175,17 +203,11 @@ def test_patch_to_a_long_url_the_owner_has_returns_409(client: Client) -> None:
     )
 
 
-@pytest.mark.parametrize("has_owner", [True, False])
-def test_database_refuses_a_duplicate_for_one_owner(has_owner: bool) -> None:
-    """Both constraints stop a second row, with an owner or without one."""
-    user = (
-        User.objects.create_user(email="ana@example.com", username="ana")
-        if has_owner
-        else None
-    )
-    _url(owner=user)
+def test_database_refuses_a_duplicate_for_one_owner() -> None:
+    """The constraint stops a second row even when the API checks are skipped."""
+    _url()
     with pytest.raises(IntegrityError):
-        _url("bbb2222", owner=user, original_url="https://example.com/abc1234/")
+        _url("bbb2222", original_url="https://example.com/abc1234/")
 
 
 # --- list ---------------------------------------------------------------

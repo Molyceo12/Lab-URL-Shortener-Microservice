@@ -13,6 +13,8 @@ from shortener.serializers.short_url import ShortURLSerializer
 class ShortURLDetailSerializer(ShortURLSerializer):
     """One URL, plus click totals counted by the database (``annotate``)."""
 
+    # The owner is set once, on create; PUT and PATCH can't change it.
+    owner = serializers.PrimaryKeyRelatedField(read_only=True)
     total_clicks = serializers.IntegerField(read_only=True)
     clicks_by_country = serializers.SerializerMethodField()
 
