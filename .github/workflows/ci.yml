@@ -11,12 +11,8 @@ jobs:
   check:
     runs-on: ubuntu-latest
     env:
-      # Test-only values; settings refuse to start without them.
-      SECRET_KEY: ci-only-secret-key-that-is-long-enough-to-pass
-      ALLOWED_HOSTS: localhost,127.0.0.1
-      POSTGRES_DB: shortener
-      POSTGRES_USER: shortener
-      POSTGRES_PASSWORD: shortener
+      # From the repo's Actions secrets, never written in this file.
+      SECRET_KEY: ${{ secrets.SECRET_KEY }}
     steps:
       - uses: actions/checkout@v4
 
