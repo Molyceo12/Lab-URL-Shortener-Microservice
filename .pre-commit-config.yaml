@@ -1,0 +1,46 @@
+# Every hook runs with the project's .venv python: Windows Application Control
+# blocks the .exe files in pre-commit's own environments.
+repos:
+  - repo: local
+    hooks:
+      - id: trailing-whitespace
+        name: trim trailing whitespace
+        entry: .venv\\Scripts\\python.exe -m pre_commit_hooks.trailing_whitespace_fixer
+        language: system
+        types: [text]
+      - id: end-of-file-fixer
+        name: fix end of files
+        entry: .venv\\Scripts\\python.exe -m pre_commit_hooks.end_of_file_fixer
+        language: system
+        types: [text]
+      - id: check-yaml
+        name: check yaml
+        entry: .venv\\Scripts\\python.exe -m pre_commit_hooks.check_yaml
+        language: system
+        types: [yaml]
+      - id: check-added-large-files
+        name: check for added large files
+        entry: .venv\\Scripts\\python.exe -m pre_commit_hooks.check_added_large_files
+        language: system
+      - id: ruff
+        name: ruff
+        entry: .venv\\Scripts\\python.exe -m ruff check --fix
+        language: system
+        types: [python]
+      - id: black
+        name: black
+        entry: .venv\\Scripts\\python.exe -m black
+        language: system
+        types: [python]
+      - id: pylint
+        name: pylint
+        entry: .venv\\Scripts\\python.exe -m pylint
+        language: system
+        types: [python]
+        exclude: /migrations/
+      - id: mypy
+        name: mypy
+        entry: .venv\\Scripts\\python.exe -m mypy
+        language: system
+        types: [python]
+        exclude: /migrations/
