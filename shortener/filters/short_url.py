@@ -1,4 +1,5 @@
-"""Querysets for the URL list (``?status=``, ``?ordering=``) and for one URL."""
+"""Querysets for one user's URL list (``?owner=``, ``?status=``, ``?ordering=``)
+and for one URL."""
 
 from typing import Any
 
@@ -13,18 +14,18 @@ ORDERINGS = ["popular"]
 
 
 class ShortURLFilter(BaseFilterBackend):
-    """Owners and tags load in two queries (no N+1).
-
-    The list takes ``?status=`` and ``?ordering=``; one URL gets its click total
-    counted by the database.
-    """
+    """Owners and tags load in two queries (no N+1)"""
 
     def filter_queryset(self, request: Request, queryset: Any, view: Any) -> Any:
-        """Apply ``?status=active|expired`` and ``?ordering=popular``; else 400."""
+        """Apply ``?owner=``, ``?status=`` and ``?ordering=``; a bad value → 400."""
         queryset = queryset.select_related("owner").prefetch_related("tags")
         if view.action != "list":
             return queryset.annotate(total_clicks=Count("clicks"))
         params = request.query_params
+        owner = params.get("owner", "")
+        if not owner.isdigit():
+            raise ValidationError({"owner": ["Give the user id, e.g. ?owner=1."]})
+        queryset = queryset.filter(owner_id=int(owner))
         status = params.get("status")
         if status is not None:
             if status not in STATUS_QUERIES:

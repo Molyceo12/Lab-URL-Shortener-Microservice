@@ -28,6 +28,7 @@ UPDATED = {200: ShortURLDetailSerializer, 409: ErrorSerializer, **DETAIL_ERRORS}
 @extend_schema_view(
     list=extend_schema(
         parameters=[
+            OpenApiParameter("owner", int, required=True),
             OpenApiParameter("status", enum=list(STATUS_QUERIES)),
             OpenApiParameter("ordering", enum=ORDERINGS),
         ],
