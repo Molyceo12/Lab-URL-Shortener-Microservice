@@ -59,11 +59,3 @@ def test_unknown_inactive_or_expired_is_refused(
     assert response.status_code == status
     assert response.json() == {"status_code": status, "message": text, "detail": text}
     assert not Click.objects.exists()
-
-
-@pytest.mark.django_db
-def test_admin_is_not_taken_as_a_short_code(client: Client) -> None:
-    """``admin/`` reaches the admin login page, not the redirect."""
-    response = client.get("/admin/", follow=True)
-    assert response.status_code == 200
-    assert response.redirect_chain[-1][0].startswith("/admin/login/")

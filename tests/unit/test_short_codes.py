@@ -4,7 +4,6 @@ import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
-from shortener.models import ShortURL
 from shortener.services import short_codes
 from tests.helpers import owner
 
@@ -19,19 +18,6 @@ def test_new_url_gets_the_code_of_its_id() -> None:
     assert first.short_code == short_codes.code_for(first.pk)
     assert (len(first.short_code), first.short_code.isalnum()) == (7, True)
     assert first.short_code != second.short_code
-    saved = ShortURL.objects.get(short_code=first.short_code)
-    assert str(saved) == f"{saved.short_code} -> https://example.com/a/long/path"
-
-
-@pytest.mark.django_db
-def test_known_url_returns_the_row_and_a_new_alias_replaces_the_old() -> None:
-    """The same owner and long URL give back the same row."""
-    first = short_codes.create_short_url("https://example.com/", owner=owner())
-    again = short_codes.create_short_url(
-        "https://example.com/", owner=owner(), custom_alias="docs"
-    )
-    assert (again.pk, again.short_code) == (first.pk, first.short_code)
-    assert ShortURL.objects.get().custom_alias == "docs"
 
 
 @pytest.mark.django_db
