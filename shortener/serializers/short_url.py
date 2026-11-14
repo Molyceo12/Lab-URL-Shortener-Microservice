@@ -9,7 +9,7 @@ from rest_framework import serializers
 
 from shortener.models import ShortURL
 from shortener.serializers.fields import TagNamesField
-from shortener.services.short_codes import set_tags
+from shortener.services.short_codes import create_short_url, set_tags
 from url_shortener.exceptions import Conflict
 
 # Routes that live at the top level, so an alias can't take their place.
@@ -76,6 +76,10 @@ class ShortURLSerializer(serializers.ModelSerializer[ShortURL]):
         if value is not None and value <= timezone.now():
             raise serializers.ValidationError("Must be in the future.")
         return value
+
+    def create(self, validated_data: dict[str, Any]) -> ShortURL:
+        """Let the service pick the code and save the URL and its tags."""
+        return create_short_url(owner=None, **validated_data)
 
     def update(self, instance: ShortURL, validated_data: dict[str, Any]) -> ShortURL:
         """Save the fields, then the tags (names, not ``Tag`` objects)."""

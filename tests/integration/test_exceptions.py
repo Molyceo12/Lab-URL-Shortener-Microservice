@@ -22,7 +22,7 @@ SERVER_ERROR = {
     ("target", "call"),
     [
         (
-            "shortener.views.shortcodes.list_create.create_short_url",
+            "shortener.serializers.short_url.create_short_url",
             ("post", "/api/v1/urls/"),
         ),
         ("shortener.models.ShortURL.objects.filter", ("get", "/abc1234/")),
