@@ -4,7 +4,7 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
-from django.db import connection
+from django.db import IntegrityError, connection
 from django.test import Client
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
@@ -20,14 +20,14 @@ FUTURE = (timezone.now() + timedelta(days=7)).isoformat()
 
 def _url(code: str = "abc1234", **fields: Any) -> ShortURL:
     """Save a short URL with the given code."""
-    return ShortURL.objects.create(
-        original_url="https://example.com/", short_code=code, **fields
-    )
+    # Each code gets its own long URL: one owner keeps one row per long URL.
+    fields.setdefault("original_url", f"https://example.com/{code}/")
+    return ShortURL.objects.create(short_code=code, **fields)
 
 
 def _post(client: Client, **data: Any) -> Any:
     """POST JSON to ``/api/v1/urls/`` with a valid URL plus ``data``."""
-    body = {"original_url": "https://example.com/", **data}
+    body = {"original_url": "https://example.com/abc1234/", **data}
     return client.post("/api/v1/urls/", body, content_type="application/json")
 
 
@@ -65,14 +65,12 @@ def test_client_cannot_set_read_only_fields(client: Client) -> None:
     assert detail["short_code"] != "mine"
 
 
-@pytest.mark.parametrize(
-    ("method", "taken"), [("post", "docs"), ("post", "abc1234"), ("patch", "docs")]
-)
+@pytest.mark.parametrize(("method", "taken"), [("post", "docs"), ("patch", "docs")])
 def test_taken_alias_returns_409(client: Client, method: str, taken: str) -> None:
     """On create or update, an alias can't repeat another alias or short code."""
     _url(custom_alias="docs")
     if method == "post":
-        response = _post(client, custom_alias=taken)
+        response = _post(client, original_url="https://other.com/", custom_alias=taken)
     else:
         _url("bbb2222")
         response = client.patch(
@@ -93,6 +91,7 @@ def test_taken_alias_returns_409(client: Client, method: str, taken: str) -> Non
     [
         ({"custom_alias": "admin"}, "custom_alias"),
         ({"custom_alias": "API"}, "custom_alias"),
+        ({"custom_alias": "abc1234"}, "custom_alias"),
         ({"custom_alias": "has space"}, "custom_alias"),
         ({"expires_at": "2000-01-01T00:00:00Z"}, "expires_at"),
     ],
@@ -105,6 +104,88 @@ def test_bad_alias_or_past_expiry_returns_400(
     assert response.status_code == 400
     assert field in response.json()["detail"]
     assert not ShortURL.objects.exists()
+
+
+# --- one short URL per owner and long URL -------------------------------
+
+
+def test_same_url_twice_returns_the_same_row(client: Client) -> None:
+    """Both answer 201 with the same code; still one row."""
+    first = _post(client)
+    again = _post(client)
+    assert (first.status_code, again.status_code) == (201, 201)
+    assert again.json()["detail"]["short_code"] == first.json()["detail"]["short_code"]
+    assert ShortURL.objects.count() == 1
+
+
+@pytest.mark.parametrize("state", ["inactive", "expired"])
+def test_inactive_or_expired_row_is_returned_not_recreated(
+    client: Client, state: str
+) -> None:
+    """The old row comes back as it is."""
+    url = _url(is_active=state != "inactive")
+    if state == "expired":
+        expire(url)
+    response = _post(client)
+    assert response.status_code == 201
+    assert response.json()["detail"]["short_code"] == "abc1234"
+    assert ShortURL.objects.count() == 1
+
+
+@pytest.mark.parametrize(("sent", "alias"), [(None, "docs"), ("docs", "docs")])
+def test_no_or_same_alias_keeps_the_old_alias(
+    client: Client, sent: str | None, alias: str
+) -> None:
+    """No alias, or the same one, returns the row with its alias."""
+    _url(custom_alias="docs")
+    response = _post(client, **({"custom_alias": sent} if sent else {}))
+    assert response.status_code == 201
+    assert response.json()["detail"]["custom_alias"] == alias
+
+
+def test_new_alias_replaces_the_old_one_on_the_same_row(client: Client) -> None:
+    """A different alias changes the row; no second row."""
+    _url(custom_alias="docs")
+    response = _post(client, custom_alias="guide")
+    assert response.status_code == 201
+    assert ShortURL.objects.get().custom_alias == "guide"
+
+
+def test_another_owner_gets_their_own_row(client: Client) -> None:
+    """The rule is per owner: a user's row doesn't block an anonymous one."""
+    user = User.objects.create_user(email="ana@example.com", username="ana")
+    _url(owner=user)
+    response = _post(client)
+    assert response.status_code == 201
+    assert ShortURL.objects.count() == 2
+
+
+def test_patch_to_a_long_url_the_owner_has_returns_409(client: Client) -> None:
+    """Changing to a long URL already saved would make a second row for it."""
+    _url()
+    _url("bbb2222", original_url="https://other.com/")
+    response = client.patch(
+        "/api/v1/urls/bbb2222/",
+        {"original_url": "https://example.com/abc1234/"},
+        content_type="application/json",
+    )
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "You already have a short URL for this long URL."
+    )
+
+
+@pytest.mark.parametrize("has_owner", [True, False])
+def test_database_refuses_a_duplicate_for_one_owner(has_owner: bool) -> None:
+    """Both constraints stop a second row, with an owner or without one."""
+    user = (
+        User.objects.create_user(email="ana@example.com", username="ana")
+        if has_owner
+        else None
+    )
+    _url(owner=user)
+    with pytest.raises(IntegrityError):
+        _url("bbb2222", owner=user, original_url="https://example.com/abc1234/")
 
 
 # --- list ---------------------------------------------------------------
@@ -161,7 +242,9 @@ def test_list_query_count_does_not_grow(client: Client) -> None:
     _url("url0000", owner=user).tags.add(tag)
     one = queries_for_list()
     for number in range(1, 5):
-        _url(f"url000{number}", owner=user).tags.add(tag)
+        _url(
+            f"url000{number}", owner=user, original_url=f"https://example.com/{number}"
+        ).tags.add(tag)
     assert queries_for_list() == one
 
 
@@ -247,16 +330,12 @@ def test_patch_keeps_own_alias_and_tags_and_null_clears_it(client: Client) -> No
     assert ShortURL.objects.get().custom_alias is None
 
 
-def test_delete_returns_200_with_a_message(client: Client) -> None:
+def test_delete_returns_204_with_no_body(client: Client) -> None:
     """The URL is gone afterwards."""
     _url()
     response = client.delete("/api/v1/urls/abc1234/")
-    assert response.status_code == 200
-    assert response.json() == {
-        "status_code": 200,
-        "message": "Short URL deleted.",
-        "detail": None,
-    }
+    assert response.status_code == 204
+    assert response.content == b""
     assert not ShortURL.objects.exists()
 
 

@@ -97,7 +97,7 @@ docker compose exec web tail -f logs/app.log        # the log file
 | `GET` | `/api/v1/urls/` | lists short URLs, 20 per page |
 | `GET` | `/api/v1/urls/<short_code>/` | shows one URL with `total_clicks` and `clicks_by_country` |
 | `PUT` / `PATCH` | `/api/v1/urls/<short_code>/` | changes a URL |
-| `DELETE` | `/api/v1/urls/<short_code>/` | deletes a URL |
+| `DELETE` | `/api/v1/urls/<short_code>/` | deletes a URL (204, no body) |
 | `GET` | `/<short_code or alias>/` | redirects to the original URL and records a click |
 | `GET` | `/api/docs/` | Swagger UI |
 | `GET` | `/api/schema/` | OpenAPI schema |

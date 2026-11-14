@@ -9,7 +9,7 @@ from rest_framework import serializers
 
 from shortener.models import ShortURL
 from shortener.serializers.fields import TagNamesField
-from shortener.services.short_codes import set_tags
+from shortener.services.short_codes import CODE_LENGTH, create_short_url, set_tags
 from url_shortener.exceptions import Conflict
 
 # Routes that live at the top level, so an alias can't take their place.
@@ -59,14 +59,29 @@ class ShortURLSerializer(serializers.ModelSerializer[ShortURL]):
         return str(request.build_absolute_uri(path)) if request else path
 
     def validate_custom_alias(self, value: str | None) -> str | None:
-        """Reserved names → 400; used as an alias or short code → 409."""
+        """Reserved or code-length → 400; used as an alias or short code → 409.
+
+        Generated codes are 7 characters, so a 7-character alias could later
+        clash with one.
+        """
         if value is None:
             return value
         if value.lower() in RESERVED_ALIASES:
             raise serializers.ValidationError("This alias is reserved.")
+        if len(value) == CODE_LENGTH:
+            raise serializers.ValidationError(
+                f"An alias can't be {CODE_LENGTH} characters long."
+            )
         taken = ShortURL.objects.filter(Q(custom_alias=value) | Q(short_code=value))
-        if self.instance is not None:
-            taken = taken.exclude(pk=self.instance.pk)
+        # On create, the owner's row for this long URL is the one being changed.
+        own = (
+            self.instance
+            or ShortURL.objects.filter(
+                owner=None, original_url=self.initial_data.get("original_url")
+            ).first()
+        )
+        if own is not None:
+            taken = taken.exclude(pk=own.pk)
         if taken.exists():
             raise Conflict("This alias is already taken.")
         return value
@@ -76,6 +91,21 @@ class ShortURLSerializer(serializers.ModelSerializer[ShortURL]):
         if value is not None and value <= timezone.now():
             raise serializers.ValidationError("Must be in the future.")
         return value
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        """Changing to a long URL the owner already has → 409."""
+        url = attrs.get("original_url")
+        if self.instance is not None and url is not None:
+            same = ShortURL.objects.filter(
+                owner=self.instance.owner, original_url=url
+            ).exclude(pk=self.instance.pk)
+            if same.exists():
+                raise Conflict("You already have a short URL for this long URL.")
+        return attrs
+
+    def create(self, validated_data: dict[str, Any]) -> ShortURL:
+        """New code for a new long URL; the owner's row for a known one."""
+        return create_short_url(owner=None, **validated_data)
 
     def update(self, instance: ShortURL, validated_data: dict[str, Any]) -> ShortURL:
         """Save the fields, then the tags (names, not ``Tag`` objects)."""

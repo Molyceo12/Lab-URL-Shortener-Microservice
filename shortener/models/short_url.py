@@ -18,7 +18,10 @@ class ShortURL(models.Model):
 
     original_url = models.URLField(max_length=2048)
     # unique=True also gives the column an index, so lookups by code are fast.
-    short_code = models.CharField(max_length=SHORT_CODE_MAX_LENGTH, unique=True)
+    # NULL only between the insert and the ID code that follows it.
+    short_code = models.CharField(  # noqa: DJ001
+        max_length=SHORT_CODE_MAX_LENGTH, unique=True, null=True
+    )
     # null=True: many URLs have no alias, and unique allows many NULLs.
     custom_alias = models.CharField(max_length=50, unique=True, null=True, blank=True)
     owner = models.ForeignKey(
@@ -54,7 +57,18 @@ class ShortURL(models.Model):
                 condition=models.Q(expires_at__isnull=True)
                 | models.Q(expires_at__gt=models.F("created_at")),
                 name="expires_after_created",
-            )
+            ),
+            # One short URL per owner per long URL. NULLs never clash, so rows
+            # without an owner need the second, partial rule.
+            models.UniqueConstraint(
+                fields=["owner", "original_url"],
+                name="one_short_url_per_owner_and_url",
+            ),
+            models.UniqueConstraint(
+                fields=["original_url"],
+                condition=models.Q(owner__isnull=True),
+                name="one_short_url_per_url_without_owner",
+            ),
         ]
 
     def __str__(self) -> str:
