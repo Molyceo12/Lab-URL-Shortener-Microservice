@@ -27,6 +27,17 @@ class Conflict(APIException):
     default_detail = "Conflict."
 
 
+class WrongLogin(APIException):
+    """401 for a wrong email or password.
+
+    DRF turns its own ``AuthenticationFailed`` into 403 when no auth scheme is
+    set, so login raises this instead.
+    """
+
+    status_code = status.HTTP_401_UNAUTHORIZED
+    default_detail = "Wrong email or password."
+
+
 class Gone(APIException):
     """410: the resource existed but is no longer available, e.g. expired."""
 
