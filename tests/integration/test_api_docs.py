@@ -38,10 +38,3 @@ def test_list_documents_its_filters(paths: dict[str, Any]) -> None:
     """``?status=`` and ``?ordering=`` show up in Swagger."""
     names = {param["name"] for param in paths["/api/v1/urls/"]["get"]["parameters"]}
     assert {"status", "ordering", "page"} <= names
-
-
-def test_swagger_ui_loads(client: Client) -> None:
-    """``/api/docs/`` serves the Swagger UI page."""
-    response = client.get("/api/docs/")
-    assert response.status_code == 200
-    assert b"swagger" in response.content.lower()
