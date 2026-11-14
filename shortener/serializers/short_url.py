@@ -1,7 +1,9 @@
 """Validate short URL input and show saved short URLs."""
 
+import ipaddress
 from datetime import datetime
 from typing import Any
+from urllib.parse import urlsplit
 
 from django.db.models import Q
 from django.utils import timezone
@@ -59,6 +61,20 @@ class ShortURLSerializer(serializers.ModelSerializer[ShortURL]):
         path = f"/{obj.short_code}/"
         request: Any = self.context.get("request")
         return str(request.build_absolute_uri(path)) if request else path
+
+    def validate_original_url(self, value: str) -> str:
+        """Only public web links: http or https, not a local or private address,
+        and not one of our own short links (that would redirect in a loop)."""
+        parts = urlsplit(value)
+        if parts.scheme.lower() not in {"http", "https"}:
+            raise serializers.ValidationError("Only http and https links are allowed.")
+        host = (parts.hostname or "").lower()
+        if host == "localhost" or host.endswith(".localhost") or _is_private_ip(host):
+            raise serializers.ValidationError("Local or private addresses are refused.")
+        request: Any = self.context.get("request")
+        if request is not None and host == request.get_host().split(":")[0].lower():
+            raise serializers.ValidationError("This is already a short link.")
+        return value
 
     def validate_custom_alias(self, value: str | None) -> str | None:
         """Reserved or code-length → 400.
@@ -118,3 +134,11 @@ class ShortURLSerializer(serializers.ModelSerializer[ShortURL]):
         if tags is not None:
             set_tags(instance, tags)
         return instance
+
+
+def _is_private_ip(host: str) -> bool:
+    """True for an IP address that isn't on the public internet (127.0.0.1, 10.x)."""
+    try:
+        return not ipaddress.ip_address(host).is_global
+    except ValueError:
+        return False
