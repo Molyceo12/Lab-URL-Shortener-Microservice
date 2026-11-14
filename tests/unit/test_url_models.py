@@ -17,9 +17,9 @@ pytestmark = pytest.mark.django_db
 
 def _url(code: str = "abc1234", **fields: object) -> ShortURL:
     """Save a short URL with the given code."""
-    return ShortURL.objects.create(
-        original_url="https://example.com/", short_code=code, **fields
-    )
+    # Each code gets its own long URL: one owner keeps one row per long URL.
+    fields.setdefault("original_url", f"https://example.com/{code}/")
+    return ShortURL.objects.create(short_code=code, **fields)
 
 
 def test_new_url_defaults() -> None:
@@ -77,7 +77,9 @@ def test_popular_urls_most_clicked_first_and_chainable() -> None:
     """Ordered by ``click_count``; chaining a filter keeps working."""
     user = User.objects.create_user(email="ana@example.com", username="ana")
     low = _url("low1111", click_count=1, owner=user)
-    high = _url("high111", click_count=9, owner=user)
+    high = _url(
+        "high111", click_count=9, owner=user, original_url="https://example.com/high"
+    )
     _url("other11", click_count=50)
     popular = ShortURL.objects.popular_urls().filter(owner=user)
     assert list(popular) == [high, low]
@@ -87,7 +89,7 @@ def test_str_of_each_model() -> None:
     """``__str__`` shows something readable."""
     url = _url()
     click = Click.objects.create(url=url)
-    assert str(url) == "abc1234 -> https://example.com/"
+    assert str(url) == "abc1234 -> https://example.com/abc1234/"
     assert str(Tag.objects.create(name="docs")) == "docs"
     assert str(click).startswith(f"{url.pk} at ")
 
