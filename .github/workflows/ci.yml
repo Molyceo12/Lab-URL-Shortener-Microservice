@@ -46,3 +46,13 @@ jobs:
 
       - name: Tests
         run: poetry run pytest --cov
+
+  docker:
+    # Only after every check and test has passed.
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the Docker image
+        run: docker build -t url-shortener .
