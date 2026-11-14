@@ -20,7 +20,7 @@ def code_for(pk: int) -> str:
 
 @transaction.atomic
 def create_short_url(
-    original_url: str, *, owner: Any = None, tags: Iterable[str] = (), **details: Any
+    original_url: str, *, owner: Any, tags: Iterable[str] = (), **details: Any
 ) -> ShortURL:
     """Save a long URL; an owner who already has it gets their row back.
 

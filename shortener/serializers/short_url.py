@@ -7,6 +7,7 @@ from django.db.models import Q
 from django.utils import timezone
 from rest_framework import serializers
 
+from accounts.models import User
 from shortener.models import ShortURL
 from shortener.serializers.fields import TagNamesField
 from shortener.services.short_codes import CODE_LENGTH, create_short_url, set_tags
@@ -24,10 +25,8 @@ class ShortURLSerializer(serializers.ModelSerializer[ShortURL]):
         r"^[A-Za-z0-9-]+$", max_length=50, required=False, allow_null=True
     )
     tags = TagNamesField(required=False)
-    # Module 7 sets the owner from the logged-in user; the client never does.
-    owner = serializers.EmailField(
-        source="owner.email", read_only=True, allow_null=True
-    )
+    # The id that register or login gave the client.
+    owner = serializers.PrimaryKeyRelatedField(queryset=User.objects.all())
 
     class Meta:
         """The client sends only what it may change."""
@@ -51,6 +50,9 @@ class ShortURLSerializer(serializers.ModelSerializer[ShortURL]):
         read_only_fields = ["short_code", "click_count", "created_at", "updated_at"]
         # Without a default, a form post with no is_active box would mean False.
         extra_kwargs = {"is_active": {"default": True}}
+        # DRF would turn the owner + URL constraint into a check that refuses a
+        # known URL; the service returns that row instead.
+        validators: list[Any] = []
 
     def get_short_url(self, obj: ShortURL) -> str:
         """Full link to open, e.g. ``http://localhost:8000/aB3xY9z/``."""
@@ -59,7 +61,7 @@ class ShortURLSerializer(serializers.ModelSerializer[ShortURL]):
         return str(request.build_absolute_uri(path)) if request else path
 
     def validate_custom_alias(self, value: str | None) -> str | None:
-        """Reserved or code-length → 400; used as an alias or short code → 409.
+        """Reserved or code-length → 400.
 
         Generated codes are 7 characters, so a 7-character alias could later
         clash with one.
@@ -72,18 +74,6 @@ class ShortURLSerializer(serializers.ModelSerializer[ShortURL]):
             raise serializers.ValidationError(
                 f"An alias can't be {CODE_LENGTH} characters long."
             )
-        taken = ShortURL.objects.filter(Q(custom_alias=value) | Q(short_code=value))
-        # On create, the owner's row for this long URL is the one being changed.
-        own = (
-            self.instance
-            or ShortURL.objects.filter(
-                owner=None, original_url=self.initial_data.get("original_url")
-            ).first()
-        )
-        if own is not None:
-            taken = taken.exclude(pk=own.pk)
-        if taken.exists():
-            raise Conflict("This alias is already taken.")
         return value
 
     def validate_expires_at(self, value: datetime | None) -> datetime | None:
@@ -93,7 +83,21 @@ class ShortURLSerializer(serializers.ModelSerializer[ShortURL]):
         return value
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        """Changing to a long URL the owner already has → 409."""
+        """Alias used by another URL → 409; so is a long URL the owner has."""
+        alias = attrs.get("custom_alias")
+        if alias:
+            # On create, the owner's row for this long URL is the one changing.
+            own = (
+                self.instance
+                or ShortURL.objects.filter(
+                    owner=attrs.get("owner"), original_url=attrs.get("original_url")
+                ).first()
+            )
+            taken = ShortURL.objects.filter(Q(custom_alias=alias) | Q(short_code=alias))
+            if own is not None:
+                taken = taken.exclude(pk=own.pk)
+            if taken.exists():
+                raise Conflict("This alias is already taken.")
         url = attrs.get("original_url")
         if self.instance is not None and url is not None:
             same = ShortURL.objects.filter(
@@ -105,7 +109,7 @@ class ShortURLSerializer(serializers.ModelSerializer[ShortURL]):
 
     def create(self, validated_data: dict[str, Any]) -> ShortURL:
         """New code for a new long URL; the owner's row for a known one."""
-        return create_short_url(owner=None, **validated_data)
+        return create_short_url(**validated_data)
 
     def update(self, instance: ShortURL, validated_data: dict[str, Any]) -> ShortURL:
         """Save the fields, then the tags (names, not ``Tag`` objects)."""

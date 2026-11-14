@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from accounts.models import User
 from shortener.models import Click, ShortURL, Tag
-from tests.helpers import expire
+from tests.helpers import expire, owner
 
 pytestmark = pytest.mark.django_db
 
@@ -19,14 +19,15 @@ def _url(code: str = "abc1234", **fields: object) -> ShortURL:
     """Save a short URL with the given code."""
     # Each code gets its own long URL: one owner keeps one row per long URL.
     fields.setdefault("original_url", f"https://example.com/{code}/")
+    fields.setdefault("owner", owner())
     return ShortURL.objects.create(short_code=code, **fields)
 
 
 def test_new_url_defaults() -> None:
-    """Active, no clicks, no owner, no expiry, no alias."""
+    """Active, no clicks, no expiry, no alias."""
     url = _url()
     assert (url.is_active, url.click_count) == (True, 0)
-    assert (url.owner, url.expires_at, url.custom_alias) == (None, None, None)
+    assert (url.expires_at, url.custom_alias) == (None, None)
 
 
 def test_database_rules() -> None:
