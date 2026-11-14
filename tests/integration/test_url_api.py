@@ -71,6 +71,11 @@ def test_create_with_alias_expiry_tags_and_details(client: Client) -> None:
     [
         ({"original_url": "not-a-url"}, "original_url"),
         ({"original_url": ""}, "original_url"),
+        ({"original_url": "ftp://files.example.com/x"}, "original_url"),
+        ({"original_url": "http://localhost:8000/"}, "original_url"),
+        ({"original_url": "http://127.0.0.1/admin/"}, "original_url"),
+        ({"original_url": "http://10.0.0.5/"}, "original_url"),
+        ({"original_url": "http://testserver/abc1234/"}, "original_url"),
         ({"owner": None}, "owner"),
         ({"owner": 999}, "owner"),
         ({"custom_alias": "API"}, "custom_alias"),
@@ -82,7 +87,8 @@ def test_create_with_alias_expiry_tags_and_details(client: Client) -> None:
 def test_bad_input_returns_400(
     client: Client, data: dict[str, str], field: str
 ) -> None:
-    """Bad URL; no or unknown owner; reserved, 7-character or bad alias; past expiry."""
+    """Bad, non-web, local, private or own-host URL; no or unknown owner;
+    reserved, 7-character or bad alias; past expiry."""
     response = _post(client, **data)
     assert response.status_code == 400
     assert field in response.json()["detail"]
