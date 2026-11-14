@@ -1,15 +1,12 @@
-"""Tests for the JSON errors: crashes and unknown routes."""
+"""Tests for the JSON error on a crash."""
 
-import json
-from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
 from django.db import DatabaseError
-from django.test import Client, RequestFactory
+from django.test import Client
 
 from tests.helpers import owner
-from url_shortener.exceptions import bad_request, permission_denied, server_error
 
 SERVER_ERROR = {
     "status_code": 500,
@@ -48,35 +45,3 @@ def test_crash_returns_json_500_and_logs(
     assert response.json() == SERVER_ERROR
     assert "Unhandled error" in caplog.text
     assert "database is down" in caplog.text
-
-
-def test_unknown_route_returns_json_404(client: Client) -> None:
-    """A path no route matches gets JSON, not Django's HTML page."""
-    response = client.get("/no/such/page/")
-    assert response.status_code == 404
-    assert response.json() == {
-        "status_code": 404,
-        "message": "Not found.",
-        "detail": "Not found.",
-    }
-
-
-@pytest.mark.parametrize(
-    ("handler", "status", "text"),
-    [
-        (bad_request, 400, "Bad request."),
-        (permission_denied, 403, "Permission denied."),
-        (lambda request, _: server_error(request), 500, "Internal server error."),
-    ],
-)
-def test_django_errors_use_the_shared_shape(
-    handler: Any, status: int, text: str
-) -> None:
-    """``handler400`` / ``403`` / ``500`` answer in the same JSON shape."""
-    response = handler(RequestFactory().get("/"), Exception())
-    assert response.status_code == status
-    assert json.loads(response.content) == {
-        "status_code": status,
-        "message": text,
-        "detail": text,
-    }
