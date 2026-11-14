@@ -4,12 +4,23 @@ Secrets and per-machine values come from environment variables or a ``.env``
 file (see ``.env.example``), never from the code.
 """
 
+import os
 from pathlib import Path
 
+import decouple
 import dj_database_url
-from decouple import Csv, config
+from decouple import Csv
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
+
+# The app factory can name the file, e.g. ".env.dev"; without one decouple finds
+# ".env" by itself. Real environment variables still win over the file.
+_ENV_FILE = os.environ.get("ENV_FILE")
+config = (
+    decouple.Config(decouple.RepositoryEnv(str(BASE_DIR / _ENV_FILE)))
+    if _ENV_FILE
+    else decouple.config
+)
 
 # No default: the app must not start with a guessable key.
 SECRET_KEY: str = config("SECRET_KEY")

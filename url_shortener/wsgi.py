@@ -1,9 +1,5 @@
-"""WSGI entry point (used by Gunicorn): exposes ``application``."""
+"""WSGI entry point (used by Gunicorn and ``runserver``): exposes ``application``."""
 
-import os
+from url_shortener.factory import create_app
 
-from django.core.wsgi import get_wsgi_application
-
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "url_shortener.settings.prod")
-
-application = get_wsgi_application()
+application = create_app()
