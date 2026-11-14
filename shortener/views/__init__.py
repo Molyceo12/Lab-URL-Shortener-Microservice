@@ -1,7 +1,6 @@
 """API and redirect views for short URLs."""
 
 from shortener.views.redirect import redirect_to_original
-from shortener.views.shortcodes.detail import ShortURLDetailView
-from shortener.views.shortcodes.list_create import ShortURLListCreateView
+from shortener.views.short_url import ShortURLViewSet
 
-__all__ = ["ShortURLDetailView", "ShortURLListCreateView", "redirect_to_original"]
+__all__ = ["ShortURLViewSet", "redirect_to_original"]
