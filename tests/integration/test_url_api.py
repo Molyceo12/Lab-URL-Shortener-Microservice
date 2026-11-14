@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from accounts.models import User
 from shortener.models import Click, ShortURL, Tag
-from tests.helpers import expire
+from tests.helpers import expire, owner
 
 pytestmark = pytest.mark.django_db
 
@@ -23,12 +23,14 @@ def _url(code: str = "abc1234", **fields: Any) -> ShortURL:
     """Save a short URL with the given code."""
     # Each code gets its own long URL: one owner keeps one row per long URL.
     fields.setdefault("original_url", f"https://example.com/{code}/")
+    fields.setdefault("owner", owner())
     return ShortURL.objects.create(short_code=code, **fields)
 
 
 def _post(client: Client, **data: Any) -> Any:
     """POST JSON to ``/api/v1/urls/`` with the long URL of ``abc1234`` plus ``data``."""
-    body = {"original_url": "https://example.com/abc1234/", **data}
+    body = {"original_url": "https://example.com/abc1234/", "owner": owner().pk}
+    body.update(data)
     return client.post("/api/v1/urls/", body, content_type="application/json")
 
 
@@ -69,6 +71,8 @@ def test_create_with_alias_expiry_tags_and_details(client: Client) -> None:
     [
         ({"original_url": "not-a-url"}, "original_url"),
         ({"original_url": ""}, "original_url"),
+        ({"owner": None}, "owner"),
+        ({"owner": 999}, "owner"),
         ({"custom_alias": "API"}, "custom_alias"),
         ({"custom_alias": "abc1234"}, "custom_alias"),
         ({"custom_alias": "has space"}, "custom_alias"),
@@ -78,7 +82,7 @@ def test_create_with_alias_expiry_tags_and_details(client: Client) -> None:
 def test_bad_input_returns_400(
     client: Client, data: dict[str, str], field: str
 ) -> None:
-    """Bad or empty URL; reserved, 7-character or badly formed alias; past expiry."""
+    """Bad URL; no or unknown owner; reserved, 7-character or bad alias; past expiry."""
     response = _post(client, **data)
     assert response.status_code == 400
     assert field in response.json()["detail"]

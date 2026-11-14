@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from accounts.models import User
 from shortener.models import ShortURL, Tag
-from tests.helpers import expire
+from tests.helpers import expire, owner
 
 pytestmark = pytest.mark.django_db
 
@@ -19,6 +19,7 @@ def _url(code: str = "abc1234", **fields: object) -> ShortURL:
     """Save a short URL with the given code."""
     # Each code gets its own long URL: one owner keeps one row per long URL.
     fields.setdefault("original_url", f"https://example.com/{code}/")
+    fields.setdefault("owner", owner())
     return ShortURL.objects.create(short_code=code, **fields)
 
 
