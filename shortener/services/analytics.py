@@ -28,7 +28,7 @@ def url_analytics(url: ShortURL) -> UrlAnalytics:
         .order_by("day")
     )
     return UrlAnalytics(
-        short_code=url.short_code,
+        short_code=str(url.short_code),
         total_clicks=sum(row["total"] for row in per_day),
         clicks_per_day=per_day,
         clicks_by_country=url.clicks_by_country(),

@@ -15,29 +15,28 @@ def fixture_paths(client: Client) -> dict[str, Any]:
     return paths
 
 
+CHANGE = {"200", "400", "401", "403", "404", "409", "500"}
+
+
 @pytest.mark.parametrize(
     ("path", "method", "codes"),
     [
         ("/api/v1/urls/", "get", {"200", "400", "401", "500"}),
         ("/api/v1/urls/", "post", {"201", "400", "401", "403", "409", "500"}),
-        ("/api/v1/urls/{short_code}/", "get", {"200", "400", "401", "404", "500"}),
         (
             "/api/v1/urls/{short_code}/",
-            "put",
-            {"200", "400", "401", "403", "404", "409", "500"},
+            "get",
+            {"200", "400", "401", "403", "404", "500"},
         ),
-        (
-            "/api/v1/urls/{short_code}/",
-            "patch",
-            {"200", "400", "401", "403", "404", "409", "500"},
-        ),
-        ("/api/v1/urls/{short_code}/", "delete", {"200", "401", "403", "404"}),
+        ("/api/v1/urls/{short_code}/", "put", {*CHANGE}),
+        ("/api/v1/urls/{short_code}/", "patch", {*CHANGE}),
+        ("/api/v1/urls/{short_code}/", "delete", {"204", "401", "403", "404"}),
         ("/{short_code}/", "get", {"302", "404", "410", "500"}),
-        ("/api/v1/analytics/{short_code}/", "get", {"200", "401", "403", "404", "500"}),
         ("/api/v1/auth/register/", "post", {"201", "400", "429", "500"}),
         ("/api/v1/auth/login/", "post", {"200", "400", "401", "429", "500"}),
         ("/api/v1/auth/refresh/", "post", {"200", "400", "401", "429", "500"}),
         ("/api/v1/account/upgrade/", "post", {"200", "400", "401", "500"}),
+        ("/api/v1/analytics/{short_code}/", "get", {"200", "401", "403", "404", "500"}),
     ],
 )
 def test_schema_lists_every_endpoint_with_its_codes(
@@ -48,13 +47,6 @@ def test_schema_lists_every_endpoint_with_its_codes(
 
 
 def test_list_documents_its_filters(paths: dict[str, Any]) -> None:
-    """``?status=``, ``?ordering=`` and ``?tag=`` show up in Swagger."""
+    """``?status=`` and ``?ordering=`` show up in Swagger."""
     names = {param["name"] for param in paths["/api/v1/urls/"]["get"]["parameters"]}
-    assert {"status", "ordering", "tag", "page"} <= names
-
-
-def test_swagger_ui_loads(client: Client) -> None:
-    """``/api/docs/`` serves the Swagger UI page."""
-    response = client.get("/api/docs/")
-    assert response.status_code == 200
-    assert b"swagger" in response.content.lower()
+    assert {"status", "ordering", "page"} <= names

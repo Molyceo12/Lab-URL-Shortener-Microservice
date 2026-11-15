@@ -16,18 +16,24 @@ SEED_EMAIL = "seed@example.com"
 FREE_EMAIL = "free@example.com"
 TAGS = ["docs", "python", "news", "shopping"]
 
+# One URL per case the API handles: active, popular, switched off, expired. Each
+# has every field filled, so the API shows real values, not nulls.
 URLS: list[dict[str, Any]] = [
     {
         "short_code": "seedact",
         "original_url": "https://docs.djangoproject.com/en/5.2/",
+        "custom_alias": "django-docs",
         "title": "Django docs",
+        "description": "Official Django documentation.",
         "tags": ["docs", "python"],
         "clicks": 2,
     },
     {
         "short_code": "seedhot",
         "original_url": "https://www.python.org/",
+        "custom_alias": "python-home",
         "title": "Python",
+        "description": "Home of the Python language.",
         "tags": ["python"],
         "clicks": 6,
     },
@@ -36,13 +42,16 @@ URLS: list[dict[str, Any]] = [
         "original_url": "https://www.bbc.com/news",
         "custom_alias": "daily-news",
         "title": "News",
+        "description": "Today's world news.",
         "tags": ["news"],
         "clicks": 3,
     },
     {
         "short_code": "seedoff",
         "original_url": "https://www.example.com/shop",
+        "custom_alias": "old-shop",
         "title": "Old shop",
+        "description": "A shop page that was switched off.",
         "is_active": False,
         "tags": ["shopping"],
         "clicks": 1,
@@ -50,7 +59,9 @@ URLS: list[dict[str, Any]] = [
     {
         "short_code": "seedold",
         "original_url": "https://www.example.com/sale",
+        "custom_alias": "past-sale",
         "title": "Past sale",
+        "description": "A sale that has already ended.",
         "expired": True,
         "tags": ["shopping"],
         "clicks": 0,
@@ -130,11 +141,14 @@ def _get_or_create_url(user: User, data: dict[str, Any]) -> tuple[ShortURL, bool
             "original_url": data["original_url"],
             "owner": user,
             "title": data["title"],
-            "custom_alias": data.get("custom_alias"),
+            "description": data["description"],
+            "custom_alias": data["custom_alias"],
             "is_active": data.get("is_active", True),
             "click_count": data["clicks"],
-            # The DB needs expires_at > created_at, so save a future expiry first.
-            "expires_at": now + timedelta(hours=1) if data.get("expired") else None,
+            # The DB needs expires_at > created_at, so an expired one is saved with a
+            # near expiry first and moved into the past below.
+            "expires_at": now
+            + (timedelta(hours=1) if data.get("expired") else timedelta(days=90)),
         },
     )
     if created and data.get("expired"):

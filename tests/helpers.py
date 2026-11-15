@@ -19,7 +19,7 @@ def get_me() -> User:
 
 def make_url(code: str = "abc1234", **fields: Any) -> ShortURL:
     """Save a short URL with the given code, owned by ``me`` unless told."""
-    fields.setdefault("original_url", "https://example.com/")
+    fields.setdefault("original_url", f"https://example.com/{code}/")
     if "owner" not in fields:
         fields["owner"] = get_me()
     return ShortURL.objects.create(short_code=code, **fields)
@@ -34,3 +34,8 @@ def expire(url: ShortURL) -> None:
         expires_at=timezone.now() - timedelta(days=1),
         created_at=timezone.now() - timedelta(days=2),
     )
+
+
+def owner() -> User:
+    """The user a test URL belongs to when the test doesn't pick one: ``me``."""
+    return get_me()

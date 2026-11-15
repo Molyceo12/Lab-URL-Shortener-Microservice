@@ -12,7 +12,8 @@ def get_by_code_or_alias(view: Any) -> ShortURL:
     """One query for the short code or the alias; then the object permissions run."""
     value = view.kwargs["short_code"]
     url: ShortURL = get_object_or_404(
-        view.get_queryset(), Q(short_code=value) | Q(custom_alias=value)
+        view.filter_queryset(view.get_queryset()),
+        Q(short_code=value) | Q(custom_alias=value),
     )
     view.check_object_permissions(view.request, url)
     return url

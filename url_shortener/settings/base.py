@@ -4,14 +4,25 @@ Secrets and per-machine values come from environment variables or a ``.env``
 file (see ``.env.example``), never from the code.
 """
 
+import os
 from datetime import timedelta
 from pathlib import Path
 
+import decouple
 import dj_database_url
-from decouple import Csv, config
+from decouple import Csv
 from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
+
+# The app factory can name the file, e.g. ".env.dev"; without one decouple finds
+# ".env" by itself. Real environment variables still win over the file.
+_ENV_FILE = os.environ.get("ENV_FILE")
+config = (
+    decouple.Config(decouple.RepositoryEnv(str(BASE_DIR / _ENV_FILE)))
+    if _ENV_FILE
+    else decouple.config
+)
 
 # No default: the app must not start with a guessable key.
 SECRET_KEY: str = config("SECRET_KEY")
@@ -73,6 +84,7 @@ DATABASES = {
     )
 }
 
+# Our own user (accounts/models/user.py): email login, tier.
 AUTH_USER_MODEL = "accounts.User"
 
 # Password of the seed_dev user; empty means that user can't log in.
@@ -99,6 +111,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Print logs (and server error tracebacks) to the console, also with DEBUG off,
 # so `docker compose logs web` shows them.
+# Also saved to logs/app.log: 5 MB per file, the last 3 files kept.
 LOG_DIR = BASE_DIR / "logs"
 LOG_DIR.mkdir(exist_ok=True)
 LOGGING = {
@@ -121,6 +134,7 @@ LOGGING = {
     "root": {"handlers": ["console", "file"], "level": "INFO"},
 }
 
+# drf-spectacular builds the OpenAPI schema shown at /api/docs/.
 REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_AUTHENTICATION_CLASSES": [
@@ -128,13 +142,14 @@ REST_FRAMEWORK = {
     ],
     # Every API needs a token; open views say permission_classes = [AllowAny].
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    # JSON only, every response as {"status_code", "message", "detail"}.
     "DEFAULT_RENDERER_CLASSES": ["url_shortener.renderers.EnvelopeJSONRenderer"],
     "EXCEPTION_HANDLER": "url_shortener.exceptions.json_exception_handler",
+    # Lists come in pages: {"count", "next", "previous", "results"}.
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,
-    # Only views with a throttle_scope are limited, per IP. "login" is against
-    # password guessing. Counts live in local memory, so each Gunicorn worker
-    # keeps its own.
+    # Only views with a throttle_scope are limited, per IP. Counts live in local
+    # memory, so each Gunicorn worker keeps its own.
     "DEFAULT_THROTTLE_CLASSES": ["url_shortener.throttles.ScopedMinutesThrottle"],
     "DEFAULT_THROTTLE_RATES": {
         "login": "5/min",
@@ -142,8 +157,8 @@ REST_FRAMEWORK = {
         "refresh": "20/min",
     },
 }
-# JWTs are signed with SECRET_KEY. A short access token limits the harm of a stolen
-# one; the refresh token gets a new access token without logging in again.
+# A short access token limits the harm of a stolen one; the refresh token gets a new
+# access token without logging in again.
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=1),

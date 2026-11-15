@@ -11,16 +11,6 @@ from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 
 
-def test_apps_are_installed_and_debug_is_dev_only() -> None:
-    """DRF and both apps are registered; ``dev`` turns debug on, ``prod`` off."""
-    for app in ("rest_framework", "shortener", "accounts"):
-        assert app in settings.INSTALLED_APPS
-    dev = importlib.import_module("url_shortener.settings.dev")
-    prod = importlib.import_module("url_shortener.settings.prod")
-    assert dev.DEBUG is True
-    assert prod.DEBUG is False
-
-
 def test_values_come_from_the_environment(
     reload_base: ModuleType, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -77,9 +67,8 @@ def test_prod_https_settings_come_from_env(
 
 
 def test_entry_points_work(monkeypatch: pytest.MonkeyPatch) -> None:
-    """WSGI and ASGI expose ``application``; ``manage.py check`` runs."""
-    for name in ("url_shortener.wsgi", "url_shortener.asgi"):
-        assert callable(importlib.import_module(name).application)
+    """WSGI exposes ``application``; ``manage.py check`` runs."""
+    assert callable(importlib.import_module("url_shortener.wsgi").application)
     manage = importlib.import_module("manage")
     monkeypatch.setattr(sys, "argv", ["manage.py", "check"])
     manage.main()

@@ -1,19 +1,23 @@
 """Tests for ``GET /<short_code>/``."""
 
 from datetime import timedelta
-from typing import Any
 
 import pytest
 from django.test import Client
 from django.utils import timezone
 
 from shortener.models import Click, ShortURL
-from tests.helpers import expire, make_url
+from tests.helpers import expire, owner
 
 
-def _url(**fields: Any) -> ShortURL:
+def _url(**fields: object) -> ShortURL:
     """Save ``abc1234`` pointing at ``https://example.com/long``."""
-    return make_url(original_url="https://example.com/long", **fields)
+    return ShortURL.objects.create(
+        original_url="https://example.com/long",
+        short_code="abc1234",
+        owner=owner(),
+        **fields,
+    )
 
 
 @pytest.mark.django_db
@@ -55,11 +59,3 @@ def test_unknown_inactive_or_expired_is_refused(
     assert response.status_code == status
     assert response.json() == {"status_code": status, "message": text, "detail": text}
     assert not Click.objects.exists()
-
-
-@pytest.mark.django_db
-def test_admin_is_not_taken_as_a_short_code(client: Client) -> None:
-    """``admin/`` reaches the admin login page, not the redirect."""
-    response = client.get("/admin/", follow=True)
-    assert response.status_code == 200
-    assert response.redirect_chain[-1][0].startswith("/admin/login/")

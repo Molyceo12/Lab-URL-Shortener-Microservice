@@ -1,33 +1,39 @@
-"""``?status=``, ``?ordering=`` and ``?tag=`` for the URL list."""
+"""Querysets for your URL list (``?status=``, ``?ordering=``, ``?tag=``) and for
+one URL."""
 
 from typing import Any
 
-from django.db.models import QuerySet
+from django.db.models import Count
 from rest_framework.exceptions import ValidationError
+from rest_framework.filters import BaseFilterBackend
+from rest_framework.request import Request
 
-from shortener.models import ShortURL
-
+# ?status= picks one of the custom queries on ShortURLQuerySet.
 STATUS_QUERIES = {"active": "active_urls", "expired": "expired_urls"}
 ORDERINGS = ["popular"]
 
 
-def apply_filters(queryset: Any, params: Any) -> QuerySet[ShortURL]:
-    """Apply ``?status=active|expired``, ``?ordering=popular`` and ``?tag=<name>``.
+class ShortURLFilter(BaseFilterBackend):
+    """Owners and tags load in two queries (no N+1)"""
 
-    A wrong status or ordering → 400.
-    """
-    status = params.get("status")
-    if status is not None:
-        if status not in STATUS_QUERIES:
-            raise ValidationError({"status": ["Use active or expired."]})
-        queryset = getattr(queryset, STATUS_QUERIES[status])()
-    ordering = params.get("ordering")
-    if ordering is not None:
-        if ordering not in ORDERINGS:
-            raise ValidationError({"ordering": ["Use popular."]})
-        queryset = queryset.popular_urls()
-    tag = params.get("tag")
-    if tag:
-        # Tag names are saved lowercase, so any case matches.
-        queryset = queryset.filter(tags__name=tag.strip().lower())
-    return queryset  # type: ignore[no-any-return]
+    def filter_queryset(self, request: Request, queryset: Any, view: Any) -> Any:
+        """Only your URLs; ``?status=``, ``?ordering=``, ``?tag=``; bad value → 400."""
+        queryset = queryset.select_related("owner").prefetch_related("tags")
+        if view.action != "list":
+            return queryset.annotate(total_clicks=Count("clicks"))
+        params = request.query_params
+        queryset = queryset.filter(owner_id=request.user.pk)
+        tag = params.get("tag")
+        if tag:
+            queryset = queryset.filter(tags__name=tag.strip().lower())
+        status = params.get("status")
+        if status is not None:
+            if status not in STATUS_QUERIES:
+                raise ValidationError({"status": ["Use active or expired."]})
+            queryset = getattr(queryset, STATUS_QUERIES[status])()
+        ordering = params.get("ordering")
+        if ordering is not None:
+            if ordering not in ORDERINGS:
+                raise ValidationError({"ordering": ["Use popular."]})
+            queryset = queryset.popular_urls()
+        return queryset

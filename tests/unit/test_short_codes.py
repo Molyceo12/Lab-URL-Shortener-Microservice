@@ -1,32 +1,37 @@
-"""Tests for the ``ShortURL`` model and the short code service."""
+"""Tests for the short code service."""
 
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 
-from shortener.models import ShortURL
 from shortener.services import short_codes
-from tests.helpers import get_me, make_url
+from tests.helpers import owner
 
 
 @pytest.mark.django_db
-def test_create_short_url_saves_under_a_new_code() -> None:
-    """The URL is stored under a 7-character letters-and-digits code."""
-    code = short_codes.generate_short_code()
-    assert (len(code), code.isalnum()) == (short_codes.CODE_LENGTH, True)
-    short_url = short_codes.create_short_url(
-        "https://example.com/a/long/path", owner=get_me()
+def test_new_url_gets_the_code_of_its_id() -> None:
+    """A 7-character Sqids code of the row's ID, so two rows never share one."""
+    first = short_codes.create_short_url(
+        "https://example.com/a/long/path", owner=owner()
     )
-    saved = ShortURL.objects.get(short_code=short_url.short_code)
-    assert saved.original_url == "https://example.com/a/long/path"
-    assert str(saved) == f"{saved.short_code} -> https://example.com/a/long/path"
+    second = short_codes.create_short_url("https://example.org/", owner=owner())
+    assert first.short_code == short_codes.code_for(first.pk)
+    assert (len(first.short_code), first.short_code.isalnum()) == (7, True)
+    assert first.short_code != second.short_code
 
 
 @pytest.mark.django_db
-def test_a_taken_code_is_drawn_again(monkeypatch: pytest.MonkeyPatch) -> None:
-    """When the first code is already used, the next one is taken."""
-    make_url("taken")
-    codes = iter(["taken", "fresh"])
-    monkeypatch.setattr(short_codes, "generate_short_code", lambda: next(codes))
-    assert (
-        short_codes.create_short_url("https://example.org", owner=get_me()).short_code
-        == "fresh"
-    )
+def test_new_url_writes_twice_and_a_known_one_once() -> None:
+    """New: insert, then set the code. Known: the insert fails, then a read."""
+
+    def writes(url: str) -> int:
+        with CaptureQueriesContext(connection) as queries:
+            short_codes.create_short_url(url, owner=user)
+        return sum(
+            query["sql"].lstrip().startswith(("INSERT", "UPDATE"))
+            for query in queries.captured_queries
+        )
+
+    user = owner()
+    assert writes("https://example.com/") == 2
+    assert writes("https://example.com/") == 1

@@ -17,16 +17,19 @@ class ShortURL(models.Model):
     """A long URL saved under a unique short code."""
 
     original_url = models.URLField(max_length=2048)
-    short_code = models.CharField(max_length=SHORT_CODE_MAX_LENGTH, unique=True)
+    # unique=True also gives the column an index, so lookups by code are fast.
+    # NULL only between the insert and the ID code that follows it.
+    short_code = models.CharField(  # noqa: DJ001
+        max_length=SHORT_CODE_MAX_LENGTH, unique=True, null=True
+    )
     # null=True: many URLs have no alias, and unique allows many NULLs.
     custom_alias = models.CharField(max_length=50, unique=True, null=True, blank=True)
     owner = models.ForeignKey(
-        settings.AUTH_USER_MODEL,
-        on_delete=models.CASCADE,
-        related_name="short_urls",
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="short_urls"
     )
     is_active = models.BooleanField(default=True)
     expires_at = models.DateTimeField(null=True, blank=True)
+    # The brief asks for nullable CharFields (Django's default would be "").
     title = models.CharField(max_length=200, null=True, blank=True)  # noqa: DJ001
     description = models.CharField(max_length=500, null=True, blank=True)  # noqa: DJ001
     favicon = models.CharField(max_length=2048, null=True, blank=True)  # noqa: DJ001
@@ -50,7 +53,12 @@ class ShortURL(models.Model):
                 condition=models.Q(expires_at__isnull=True)
                 | models.Q(expires_at__gt=models.F("created_at")),
                 name="expires_after_created",
-            )
+            ),
+            # One short URL per owner per long URL.
+            models.UniqueConstraint(
+                fields=["owner", "original_url"],
+                name="one_short_url_per_owner_and_url",
+            ),
         ]
 
     def __str__(self) -> str:

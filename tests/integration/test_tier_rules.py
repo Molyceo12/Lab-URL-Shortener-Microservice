@@ -97,7 +97,7 @@ def test_premium_user_can_use_an_alias(client: Client) -> None:
 @pytest.mark.parametrize(
     ("url", "error"),
     [
-        ("ftp://example.com/file", "Only http and https URLs are allowed."),
+        ("ftp://example.com/file", "Only http and https links are allowed."),
         ("javascript:alert(1)", "Enter a valid URL."),
         ("example.com", "Enter a valid URL."),
     ],
