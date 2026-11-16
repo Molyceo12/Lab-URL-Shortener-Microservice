@@ -154,7 +154,6 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "login": "5/min",
         "register": "5/3min",
-        "refresh": "20/min",
     },
 }
 # A short access token limits the harm of a stolen one; the refresh token gets a new
