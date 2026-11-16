@@ -3,7 +3,7 @@
 from drf_spectacular.utils import extend_schema
 from rest_framework_simplejwt.views import TokenRefreshView
 
-from shortener.utils.messages import REFRESH_MESSAGES
+from accounts.utils.messages import REFRESH_MESSAGES
 from url_shortener.exceptions import ErrorSerializer
 
 

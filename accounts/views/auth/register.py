@@ -5,7 +5,7 @@ from rest_framework import generics
 from rest_framework.permissions import AllowAny
 
 from accounts.serializers import RegisterSerializer
-from shortener.utils.messages import REGISTER_MESSAGES
+from accounts.utils.messages import REGISTER_MESSAGES
 from url_shortener.exceptions import ErrorSerializer
 
 

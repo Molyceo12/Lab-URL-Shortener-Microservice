@@ -6,7 +6,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from accounts.serializers import UpgradeSerializer
-from shortener.utils.messages import UPGRADE_MESSAGES
+from accounts.utils.messages import UPGRADE_MESSAGES
 from url_shortener.exceptions import ErrorSerializer
 
 

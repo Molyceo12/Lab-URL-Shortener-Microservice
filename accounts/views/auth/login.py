@@ -4,7 +4,7 @@ from drf_spectacular.utils import extend_schema
 from rest_framework_simplejwt.views import TokenObtainPairView
 
 from accounts.serializers import LoginSerializer
-from shortener.utils.messages import LOGIN_MESSAGES
+from accounts.utils.messages import LOGIN_MESSAGES
 from url_shortener.exceptions import ErrorSerializer
 
 
