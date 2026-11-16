@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from rest_framework import generics, viewsets
+from rest_framework import viewsets
 
 from shortener.models import ShortURL
 from shortener.services.lookup import get_by_code_or_alias
@@ -31,7 +31,7 @@ class ActionMixin(viewsets.GenericViewSet):  # type: ignore[type-arg]
         }
 
 
-class CodeOrAliasMixin(generics.GenericAPIView):  # type: ignore[type-arg]
+class CodeOrAliasMixin:
     """``<short_code>`` in the path may also be a custom alias."""
 
     def get_object(self) -> ShortURL:
