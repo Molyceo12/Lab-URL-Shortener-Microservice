@@ -5,6 +5,7 @@ from typing import Any
 from rest_framework import serializers
 
 from shortener.serializers.short_url import ShortURLSerializer
+from shortener.services.analytics import url_analytics
 
 
 class CountryClicksSerializer(
@@ -44,3 +45,7 @@ class AnalyticsSerializer(
     total_clicks = serializers.IntegerField()
     clicks_per_day = DayClicksSerializer(many=True)
     clicks_by_country = CountryClicksSerializer(many=True)
+
+    def to_representation(self, instance: Any) -> Any:
+        """The view gives a ``ShortURL``; show its counted clicks."""
+        return super().to_representation(url_analytics(instance))
