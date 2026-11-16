@@ -23,7 +23,7 @@ SERVER_ERROR = {
             "shortener.serializers.short_url.create_short_url",
             ("post", "/api/v1/urls/"),
         ),
-        ("shortener.models.ShortURL.objects.filter", ("get", "/abc1234/")),
+        ("shortener.services.redirect.ShortURL.objects.filter", ("get", "/abc1234/")),
     ],
 )
 def test_crash_returns_json_500_and_logs(
