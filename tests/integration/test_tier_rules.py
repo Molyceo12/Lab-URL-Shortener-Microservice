@@ -8,7 +8,7 @@ from django.test import Client
 from django.utils import timezone
 
 from accounts.models import User
-from shortener.services.limits import FREE_ACTIVE_LIMIT
+from shortener.validations.tier import FREE_ACTIVE_LIMIT
 from tests.helpers import expire, make_url
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("auth_client")]

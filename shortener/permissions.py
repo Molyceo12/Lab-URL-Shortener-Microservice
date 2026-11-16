@@ -5,7 +5,7 @@ from typing import Any
 from rest_framework.permissions import SAFE_METHODS, BasePermission
 from rest_framework.request import Request
 
-from shortener.services.limits import has_paid_tier
+from shortener.validations.tier import has_paid_tier
 
 
 class IsOwnerOrReadOnly(BasePermission):

@@ -8,7 +8,7 @@ from rest_framework import serializers
 from shortener.models import ShortURL
 from shortener.serializers.schema import CountryClicksSerializer
 from shortener.serializers.short_url import ShortURLSerializer
-from shortener.services.limits import has_paid_tier
+from shortener.validations.tier import has_paid_tier
 
 
 class ShortURLDetailSerializer(ShortURLSerializer):

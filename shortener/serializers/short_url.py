@@ -7,10 +7,10 @@ from rest_framework import serializers
 
 from shortener.models import ShortURL
 from shortener.serializers.fields import TagNamesField
-from shortener.services.limits import check_active_limit, check_alias_allowed
 from shortener.services.short_codes import create_short_url, set_tags
 from shortener.validations.alias import check_alias_format, check_alias_free
 from shortener.validations.expiry import check_future
+from shortener.validations.tier import check_active_limit, check_alias_allowed
 from shortener.validations.url import check_not_duplicate, check_public_url
 
 
@@ -77,11 +77,8 @@ class ShortURLSerializer(serializers.ModelSerializer[ShortURL]):
         a long URL the owner has."""
         user = self.context["request"].user
         alias = attrs.get("custom_alias")
-        if alias and alias != getattr(self.instance, "custom_alias", None):
-            check_alias_allowed(user)
-        was_active = self.instance.is_active if self.instance else False
-        if attrs.get("is_active") and not was_active:
-            check_active_limit(user)
+        check_alias_allowed(user, self.instance, alias)
+        check_active_limit(user, self.instance, attrs.get("is_active"))
         check_alias_free(alias, self.instance, {**attrs, "owner": user})
         check_not_duplicate(self.instance, attrs.get("original_url"))
         return attrs
