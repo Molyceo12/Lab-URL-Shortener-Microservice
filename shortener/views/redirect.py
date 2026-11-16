@@ -7,17 +7,19 @@ from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 
 from shortener.services.redirect import follow
+from shortener.utils.parameters import CODE_OR_ALIAS
 from url_shortener.exceptions import ErrorSerializer
 
 
 # A DRF view so a wrong code gets the same JSON error as the API.
 @extend_schema(
+    parameters=[CODE_OR_ALIAS],
     responses={
         302: OpenApiResponse(description="Redirect to the original URL."),
         404: ErrorSerializer,
         410: ErrorSerializer,
         500: ErrorSerializer,
-    }
+    },
 )
 @api_view(["GET"])
 @permission_classes([AllowAny])

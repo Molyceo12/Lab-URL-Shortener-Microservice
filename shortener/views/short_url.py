@@ -19,6 +19,7 @@ from shortener.serializers import (
 )
 from shortener.utils.messages import SHORT_URL_MESSAGES
 from shortener.utils.mixins import ActionMixin, CodeOrAliasMixin
+from shortener.utils.parameters import CODE_OR_ALIAS
 from shortener.utils.serializer_classes import SHORT_URL_SERIALIZERS
 from url_shortener.exceptions import ErrorSerializer
 
@@ -44,16 +45,20 @@ UPDATED = {200: ShortURLDetailSerializer, 409: ErrorSerializer, **DETAIL_ERRORS}
             **ERRORS,
         }
     ),
-    retrieve=extend_schema(responses={200: ShortURLDetailSerializer, **DETAIL_ERRORS}),
-    update=extend_schema(responses=UPDATED),
-    partial_update=extend_schema(responses=UPDATED),
+    retrieve=extend_schema(
+        parameters=[CODE_OR_ALIAS],
+        responses={200: ShortURLDetailSerializer, **DETAIL_ERRORS},
+    ),
+    update=extend_schema(parameters=[CODE_OR_ALIAS], responses=UPDATED),
+    partial_update=extend_schema(parameters=[CODE_OR_ALIAS], responses=UPDATED),
     destroy=extend_schema(
+        parameters=[CODE_OR_ALIAS],
         responses={
             204: OpenApiResponse(description="Short URL deleted; no body."),
             401: ErrorSerializer,
             403: ErrorSerializer,
             404: ErrorSerializer,
-        }
+        },
     ),
 )
 class ShortURLViewSet(
