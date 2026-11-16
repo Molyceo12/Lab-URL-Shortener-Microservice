@@ -5,7 +5,7 @@ from typing import Any
 from rest_framework import generics, viewsets
 
 from shortener.models import ShortURL
-from shortener.views.lookup import get_by_code_or_alias
+from shortener.services.lookup import get_by_code_or_alias
 
 
 class ActionMixin(viewsets.GenericViewSet):  # type: ignore[type-arg]
