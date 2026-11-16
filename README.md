@@ -11,27 +11,32 @@ original URL.
 ## Architecture
 
 ```mermaid
-graph TD
-    Client((Client)) -->|HTTP request| Views
+graph LR
+    Client((Client)) -->|request| Gunicorn(Gunicorn<br/>8000)
+    Gunicorn --> Views(Django views)
 
-    subgraph Docker["Docker Compose"]
-        subgraph Web["web container"]
-            subgraph Gunicorn["Gunicorn 8000"]
-                Views(Django Views)
-            end
-            Service(Short Code Service)
-        end
+    Views --> A(List + create<br/>/api/v1/urls/)
+    Views --> B(Detail, update, delete<br/>/api/v1/urls/code/)
+    Views --> C(Redirect<br/>/code/)
 
-        subgraph Db["db container"]
-            DB[(PostgreSQL 5432<br/>postgres_data volume)]
-        end
-    end
+    A --> DB[(PostgreSQL<br/>5432)]
+    B --> DB
+    C --> DB
 
-    Views -->|create| Service
-    Service --> DB
-    Views -.->|redirect| DB
-    Views -->|201 / 302 / JSON errors| Client
+    DB -->|JSON / 302| Client
 ```
+
+### Services overview
+
+- **Web (`web`)**: Gunicorn runs Django on port `8000`.
+  - **URL API** (`/api/v1/urls/`): create, list (filters, 20 per page), detail with
+    click stats, update and delete short URLs.
+  - **Redirect** (`/<code or alias>/`): sends the visitor on (`302`) and saves a click.
+  - **Swagger** (`/api/docs/`) and **Django admin** (`/admin/`).
+  - **Renderer**: gives every JSON response the same `{status_code, message, detail}` shape.
+  - **Logs**: console and `logs/app.log`, kept in the `app_logs` volume.
+- **PostgreSQL (`db`)**: stores users, short URLs, tags and clicks in the
+  `postgres_data` volume; open it from your PC on port `5433` (e.g. pgAdmin).
 
 ## Setup
 
@@ -44,7 +49,9 @@ cp .env.example .env              # SECRET_KEY, ALLOWED_HOSTS, POSTGRES_*
 With Docker (Gunicorn + PostgreSQL 16):
 
 ```bash
-docker compose up --build -d
+docker compose up --build -d       # start (Gunicorn + PostgreSQL)
+docker compose run --rm seed       # add the sample data (seeders)
+docker compose down -v             # stop and delete the database (fresh start)
 ```
 
 Without Docker (SQLite):
@@ -60,69 +67,39 @@ Tests and code checks:
 
 ```bash
 python -m poetry run python -m pytest --cov                 # run the tests with coverage
+python -m poetry run python -m pytest tests/unit          # unit tests only
+python -m poetry run python -m pytest tests/integration   # API + redirect tests only
 python -m poetry run python -m pre_commit run --all-files   # pre-commit hooks: ruff, Black, pylint, mypy
 ```
 
+Admin user and sample data (seeders, dev only):
+
+```bash
+python -m poetry run python manage.py createsuperuser   # email, username, password
+python -m poetry run python manage.py seed_dev          # 1 user, tags, 5 URLs, clicks
+```
+
 Swagger UI: http://localhost:8000/api/docs/
+
+Logs go to the console and to `logs/app.log` (5 MB per file, last 3 kept;
+gitignored). In Docker the file lives in the `app_logs` volume:
+
+```bash
+docker compose logs -f web                          # console logs
+docker compose exec web tail -f logs/app.log        # the log file
+```
 
 ## API endpoints
 
 | Method | Route | What it does |
 |---|---|---|
-| `POST` | `/api/v1/urls/` | creates a short URL |
-| `GET` | `/<short_code>/` | redirects to the original URL |
+| `POST` | `/api/v1/urls/` | creates a short URL (optional alias, expiry, title, description, tags) |
+| `GET` | `/api/v1/urls/` | lists short URLs, 20 per page |
+| `GET` | `/api/v1/urls/<short_code>/` | shows one URL with `total_clicks` and `clicks_by_country` |
+| `PUT` / `PATCH` | `/api/v1/urls/<short_code>/` | changes a URL |
+| `DELETE` | `/api/v1/urls/<short_code>/` | deletes a URL (204, no body) |
+| `GET` | `/<short_code or alias>/` | redirects to the original URL and records a click |
 | `GET` | `/api/docs/` | Swagger UI |
 | `GET` | `/api/schema/` | OpenAPI schema |
 
-```bash
-curl -X POST http://localhost:8000/api/v1/urls/ \
-     -H "Content-Type: application/json" \
-     -d '{"original_url": "https://www.djangoproject.com/start/"}'
-```
-
-```json
-{
-  "status_code": 201,
-  "message": "Created",
-  "detail": {
-    "original_url": "https://www.djangoproject.com/start/",
-    "short_code": "M1gmaSk",
-    "short_url": "http://localhost:8000/M1gmaSk/",
-    "created_at": "2026-10-30T12:23:36.052396Z"
-  }
-}
-```
-
-| Status | When |
-|---|---|
-| `201` | short URL created |
-| `302` | redirect to the original URL |
-| `400` | invalid or missing URL |
-| `404` | unknown short code or route |
-| `405` | wrong HTTP method |
-| `500` | server error (logged, never shown to the client) |
-
-### Response format
-
-Every JSON response, success or error, has the same 3 keys:
-
-| Key | Value |
-|---|---|
-| `status_code` | the HTTP status, e.g. `201` |
-| `message` | its HTTP reason, e.g. `Created`, `Not Found` |
-| `detail` | the data, or the error (a field dict for `400`) |
-
-```json
-{"status_code": 404, "message": "Not Found", "detail": "Short code not found."}
-```
-
-A renderer (`url_shortener/renderers.py`) adds this wrapper to every API response,
-so new endpoints and new status codes need no extra code. Django's own error pages
-(`400`, `403`, `404`, `500`) use the same shape. Only a `302` redirect and a
-`204` (no body allowed) are not wrapped.
-
-### Versioning
-
-The API lives under `/api/v1/`, set once in `url_shortener/urls.py`. The redirect
-`/<short_code>/` is not versioned, so short links stay short and never break when
-the API version changes.
+List filters: `?status=active`, `?status=expired`, `?ordering=popular` (can be combined).

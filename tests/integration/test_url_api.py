@@ -1,0 +1,252 @@
+"""Tests for the URL API: create, list, one URL and its update."""
+
+from datetime import timedelta
+from typing import Any
+
+import pytest
+from django.db import IntegrityError, connection
+from django.test import Client
+from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
+
+from accounts.models import User
+from shortener.models import Click, ShortURL, Tag
+from tests.helpers import expire, owner
+
+pytestmark = pytest.mark.django_db
+
+FUTURE = (timezone.now() + timedelta(days=7)).isoformat()
+ONE_URL = "/api/v1/urls/abc1234/"
+
+
+def _url(code: str = "abc1234", **fields: Any) -> ShortURL:
+    """Save a short URL with the given code."""
+    # Each code gets its own long URL: one owner keeps one row per long URL.
+    fields.setdefault("original_url", f"https://example.com/{code}/")
+    fields.setdefault("owner", owner())
+    return ShortURL.objects.create(short_code=code, **fields)
+
+
+def _post(client: Client, **data: Any) -> Any:
+    """POST JSON to ``/api/v1/urls/`` with the long URL of ``abc1234`` plus ``data``."""
+    body = {"original_url": "https://example.com/abc1234/", "owner": owner().pk}
+    body.update(data)
+    return client.post("/api/v1/urls/", body, content_type="application/json")
+
+
+def url_code(body: dict[str, Any]) -> str:
+    """The short code in a response body."""
+    return str(body["detail"]["short_code"])
+
+
+def _send(client: Client, method: str, data: dict[str, Any]) -> Any:
+    """PUT or PATCH JSON to ``abc1234``."""
+    return getattr(client, method)(ONE_URL, data, content_type="application/json")
+
+
+# --- create -------------------------------------------------------------
+
+
+def test_create_with_alias_expiry_tags_and_details(client: Client) -> None:
+    """Every optional field is saved; tags are trimmed, lowercased and reused."""
+    Tag.objects.create(name="python")
+    response = _post(
+        client,
+        custom_alias="docs",
+        expires_at=FUTURE,
+        title="Docs",
+        tags=[" Python ", "web"],
+    )
+    body = response.json()
+    assert (body["status_code"], body["message"]) == (201, "Short URL created.")
+    assert body["detail"]["short_url"] == f"http://testserver/{url_code(body)}/"
+    assert body["detail"]["tags"] == ["python", "web"]
+    url = ShortURL.objects.get(custom_alias="docs")
+    assert (url.title, url.expires_at is not None) == ("Docs", True)
+    assert Tag.objects.filter(name="python").count() == 1
+
+
+@pytest.mark.parametrize(
+    ("data", "field"),
+    [
+        ({"original_url": "not-a-url"}, "original_url"),
+        ({"original_url": ""}, "original_url"),
+        ({"original_url": "ftp://files.example.com/x"}, "original_url"),
+        ({"original_url": "http://localhost:8000/"}, "original_url"),
+        ({"original_url": "http://127.0.0.1/admin/"}, "original_url"),
+        ({"original_url": "http://10.0.0.5/"}, "original_url"),
+        ({"original_url": "http://testserver/abc1234/"}, "original_url"),
+        ({"owner": None}, "owner"),
+        ({"owner": 999}, "owner"),
+        ({"custom_alias": "API"}, "custom_alias"),
+        ({"custom_alias": "abc1234"}, "custom_alias"),
+        ({"custom_alias": "has space"}, "custom_alias"),
+        ({"expires_at": "2000-01-01T00:00:00Z"}, "expires_at"),
+    ],
+)
+def test_bad_input_returns_400(
+    client: Client, data: dict[str, str], field: str
+) -> None:
+    """Bad, non-web, local, private or own-host URL; no or unknown owner;
+    reserved, 7-character or bad alias; past expiry."""
+    response = _post(client, **data)
+    assert response.status_code == 400
+    assert field in response.json()["detail"]
+    assert not ShortURL.objects.exists()
+
+
+@pytest.mark.parametrize("method", ["post", "patch"])
+def test_taken_alias_returns_409(client: Client, method: str) -> None:
+    """On create or update, an alias can't repeat another URL's alias."""
+    _url("bbb2222", custom_alias="docs")
+    if method == "post":
+        response = _post(client, custom_alias="docs")
+    else:
+        _url()
+        response = _send(client, "patch", {"custom_alias": "docs"})
+    assert response.status_code == 409
+    assert response.json()["message"] == "This alias is already taken."
+
+
+# --- one short URL per owner and long URL -------------------------------
+
+
+@pytest.mark.parametrize(
+    ("saved", "sent", "alias"),
+    [
+        ({}, {}, None),
+        ({"is_active": False}, {}, None),
+        ({"custom_alias": "docs"}, {}, "docs"),
+        ({"custom_alias": "docs"}, {"custom_alias": "docs"}, "docs"),
+        ({"custom_alias": "docs"}, {"custom_alias": "guide"}, "guide"),
+    ],
+)
+def test_known_url_returns_the_same_row(
+    client: Client, saved: dict[str, Any], sent: dict[str, str], alias: str | None
+) -> None:
+    """Same code, still one row, even inactive; a new alias replaces the old."""
+    _url(**saved)
+    response = _post(client, **sent)
+    assert response.status_code == 201
+    assert response.json()["detail"]["short_code"] == "abc1234"
+    assert ShortURL.objects.get().custom_alias == alias
+
+
+def test_rule_is_per_owner_and_the_database_enforces_it(client: Client) -> None:
+    """Another owner gets a new row; the constraint stops a duplicate."""
+    user = User.objects.create_user(email="ana@example.com", username="ana")
+    _url(owner=user)
+    assert _post(client).status_code == 201
+    assert ShortURL.objects.count() == 2
+    with pytest.raises(IntegrityError):
+        _url("bbb2222", owner=user, original_url="https://example.com/abc1234/")
+
+
+def test_patch_to_a_long_url_the_owner_has_returns_409(client: Client) -> None:
+    """Changing to a long URL already saved would make a second row for it."""
+    _url("bbb2222", original_url="https://other.com/")
+    _url()
+    response = _send(client, "patch", {"original_url": "https://other.com/"})
+    assert response.status_code == 409
+
+
+# --- list ---------------------------------------------------------------
+
+
+def test_list_shows_only_that_users_urls(client: Client) -> None:
+    """``?owner=`` keeps one user's URLs; ``?status=`` and ``?ordering=`` filter."""
+    ana = User.objects.create_user(email="ana@example.com", username="ana")
+    bob = User.objects.create_user(email="bob@example.com", username="bob")
+    _url("live111", owner=ana, click_count=1)
+    _url("hot1111", owner=ana, click_count=9)
+    _url("off1111", owner=ana, is_active=False)
+    expire(_url("old1111", owner=ana, expires_at=timezone.now() + timedelta(seconds=1)))
+    _url("bob1111", owner=bob)
+
+    def codes(query: str = "") -> list[str]:
+        url = f"/api/v1/urls/?owner={ana.pk}&{query}"
+        results = client.get(url).json()["detail"]["results"]
+        return [item["short_code"] for item in results]
+
+    assert set(codes()) == {"live111", "hot1111", "off1111", "old1111"}
+    assert set(codes("status=active")) == {"live111", "hot1111"}
+    assert codes("status=expired") == ["old1111"]
+    assert codes("status=active&ordering=popular") == ["hot1111", "live111"]
+
+
+@pytest.mark.parametrize(
+    ("query", "message"),
+    [
+        ("", "Give the user id, e.g. ?owner=1."),
+        ("owner=ana", "Give the user id, e.g. ?owner=1."),
+        ("owner=1&status=old", "Use active or expired."),
+        ("owner=1&ordering=newest", "Use popular."),
+    ],
+)
+def test_missing_owner_or_unknown_filter_returns_400(
+    client: Client, query: str, message: str
+) -> None:
+    """The list needs a user id; only documented filter values; error = toast."""
+    response = client.get(f"/api/v1/urls/?{query}")
+    assert (response.status_code, response.json()["message"]) == (400, message)
+
+
+# --- detail and update --------------------------------------------------
+
+
+def test_detail_shows_click_totals(client: Client) -> None:
+    """``total_clicks`` and per-country totals (most first; ``""`` = unknown)."""
+    url = _url()
+    for country in ["Ghana", "Rwanda", "Rwanda", ""]:
+        Click.objects.create(url=url, country=country)
+    detail = client.get(ONE_URL).json()["detail"]
+    assert detail["total_clicks"] == 4
+    assert detail["clicks_by_country"] == [
+        {"country": "Rwanda", "total": 2},
+        {"country": "", "total": 1},
+        {"country": "Ghana", "total": 1},
+    ]
+
+
+@pytest.mark.parametrize("route", ["list", "detail"])
+def test_query_count_does_not_grow(client: Client, route: str) -> None:
+    """List: owners and tags load together. Detail: clicks are one GROUP BY."""
+    user = User.objects.create_user(email="ana@example.com", username="ana")
+    tag = Tag.objects.create(name="docs")
+    _url(owner=user).tags.add(tag)
+    route = f"/api/v1/urls/?owner={user.pk}" if route == "list" else ONE_URL
+
+    def queries() -> int:
+        with CaptureQueriesContext(connection) as context:
+            client.get(route)
+        return len(context)
+
+    before = queries()
+    for number in range(1, 5):
+        _url(f"url000{number}", owner=user).tags.add(tag)
+        Click.objects.create(url=ShortURL.objects.get(short_code="abc1234"))
+    assert queries() == before
+
+
+def test_update_keeps_or_replaces_tags_and_clears_the_alias(client: Client) -> None:
+    """PATCH keeps unsent tags; PUT replaces them; ``null`` clears the alias."""
+    _url(custom_alias="docs").tags.add(Tag.objects.create(name="keep"))
+    patched = _send(client, "patch", {"custom_alias": "docs", "title": "T"})
+    assert patched.json()["detail"]["tags"] == ["keep"]
+    put = _send(
+        client,
+        "put",
+        {
+            "original_url": "https://example.com/new",
+            "is_active": False,
+            "tags": ["new"],
+        },
+    )
+    assert put.json()["detail"]["tags"] == ["new"]
+    _send(client, "patch", {"custom_alias": None})
+    url = ShortURL.objects.get()
+    assert (url.original_url, url.is_active, url.custom_alias) == (
+        "https://example.com/new",
+        False,
+        None,
+    )

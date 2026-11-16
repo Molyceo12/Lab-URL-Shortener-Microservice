@@ -1,9 +1,10 @@
 """API routes; the project mounts them under ``/api/v1/``."""
 
-from django.urls import path
+from rest_framework.routers import SimpleRouter
 
-from shortener.views import ShortURLCreateView
+from shortener.views import ShortURLViewSet
 
-urlpatterns = [
-    path("urls/", ShortURLCreateView.as_view(), name="url-create"),
-]
+router = SimpleRouter()
+router.register("urls", ShortURLViewSet, basename="url")
+
+urlpatterns = router.urls

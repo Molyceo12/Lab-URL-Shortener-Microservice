@@ -1,0 +1,28 @@
+"""Let a viewset choose its serializer and success message per action from fields."""
+
+from typing import Any
+
+from rest_framework import viewsets
+
+
+class ActionMixin(viewsets.GenericViewSet):  # type: ignore[type-arg]
+    """``serializer_classes`` and ``action_messages`` are keyed by action.
+
+    An action missing from ``serializer_classes`` uses ``serializer_class``.
+    """
+
+    serializer_classes: dict[str, Any] = {}
+    action_messages: dict[str, str] = {}
+
+    def get_serializer_class(self) -> Any:
+        """The serializer for this action, else the default one."""
+        return self.serializer_classes.get(
+            str(self.action), super().get_serializer_class()
+        )
+
+    @property
+    def success_messages(self) -> dict[str, str]:
+        """List and one URL are both GET, so the renderer gets this action's text."""
+        return {
+            str(self.request.method): self.action_messages.get(str(self.action), "")
+        }

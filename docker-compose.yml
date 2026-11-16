@@ -1,8 +1,20 @@
-# web (Django + Gunicorn) and db (PostgreSQL). Values come from .env.
+# PostgreSQL plus the app: `--profile prod` or `--profile dev` (the factory picks settings).
+x-app: &app
+  build: .
+  env_file: .env
+  ports:
+    - "8000:8000"
+  volumes:
+    - app_logs:/app/logs
+  depends_on:
+    db:
+      condition: service_healthy
+
+x-database-url: &database-url postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+
 services:
   db:
     image: postgres:16
-    # Start again after a crash or a Docker restart.
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
@@ -10,7 +22,6 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - postgres_data:/var/lib/postgresql/data
-    # 5433 on your PC (for pgAdmin), so a local PostgreSQL can keep 5432.
     ports:
       - "5433:5432"
     healthcheck:
@@ -20,20 +31,32 @@ services:
       retries: 10
 
   web:
-    build: .
+    <<: *app
+    profiles: ["prod"]
     restart: unless-stopped
-    env_file: .env
     environment:
-      # Set here, not in .env, so a local runserver keeps using SQLite.
-      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
-    command: >
-      sh -c "python manage.py migrate --noinput &&
-             gunicorn url_shortener.wsgi:application --bind 0.0.0.0:8000 --workers 3"
-    ports:
-      - "8000:8000"
-    depends_on:
-      db:
-        condition: service_healthy
+      DATABASE_URL: *database-url
+    command:
+      - sh
+      - -c
+      - >-
+        python manage.py migrate --noinput &&
+        exec gunicorn "url_shortener.factory:create_app()"
+        --bind 0.0.0.0:8000 --workers 3
+
+  web-dev:
+    <<: *app
+    profiles: ["dev"]
+    environment:
+      DATABASE_URL: *database-url
+    command:
+      - sh
+      - -c
+      - >-
+        python manage.py migrate --noinput &&
+        exec gunicorn "url_shortener.factory:create_app('dev')"
+        --bind 0.0.0.0:8000 --reload
 
 volumes:
   postgres_data:
+  app_logs:

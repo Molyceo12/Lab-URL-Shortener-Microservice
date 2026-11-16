@@ -1,23 +1,53 @@
-"""Validate a long URL and show the saved short URL."""
+"""Validate short URL input and show saved short URLs."""
 
+from datetime import datetime
 from typing import Any
 
 from rest_framework import serializers
 
+from accounts.models import User
 from shortener.models import ShortURL
+from shortener.serializers.fields import TagNamesField
+from shortener.services.short_codes import create_short_url, set_tags
+from shortener.validations.alias import check_alias_format, check_alias_free
+from shortener.validations.expiry import check_future
+from shortener.validations.url import check_not_duplicate, check_public_url
 
 
 class ShortURLSerializer(serializers.ModelSerializer[ShortURL]):
-    """Takes ``original_url``; returns the code and the full short link."""
+    """Takes the URL and its details; returns them with the code and link."""
 
     short_url = serializers.SerializerMethodField()
+    custom_alias = serializers.RegexField(
+        r"^[A-Za-z0-9-]+$", max_length=50, required=False, allow_null=True
+    )
+    tags = TagNamesField(required=False)
+    # The id that register or login gave the client.
+    owner = serializers.PrimaryKeyRelatedField(queryset=User.objects.all())
 
     class Meta:
-        """Only ``original_url`` is sent by the client."""
+        """The client sends only what it may change."""
 
         model = ShortURL
-        fields = ["original_url", "short_code", "short_url", "created_at"]
-        read_only_fields = ["short_code", "created_at"]
+        fields = [
+            "original_url",
+            "short_code",
+            "short_url",
+            "custom_alias",
+            "title",
+            "description",
+            "expires_at",
+            "is_active",
+            "tags",
+            "owner",
+            "click_count",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = ["short_code", "click_count", "created_at", "updated_at"]
+        extra_kwargs = {"is_active": {"default": True}}
+
+        validators: list[Any] = []
 
     def get_short_url(self, obj: ShortURL) -> str:
         """Full link to open, e.g. ``http://localhost:8000/aB3xY9z/``."""
@@ -25,13 +55,35 @@ class ShortURLSerializer(serializers.ModelSerializer[ShortURL]):
         request: Any = self.context.get("request")
         return str(request.build_absolute_uri(path)) if request else path
 
+    def validate_original_url(self, value: str) -> str:
+        """Only public web links (see ``validations/url.py``)."""
+        check_public_url(value, self.context.get("request"))
+        return value
 
-# Only describes the success body for Swagger; it never saves anything.
-class ShortURLCreatedSerializer(
-    serializers.Serializer[Any]
-):  # pylint: disable=abstract-method
-    """The success body: status code, message and the short URL as ``detail``."""
+    def validate_custom_alias(self, value: str | None) -> str | None:
+        """Not reserved, not code-length (see ``validations/alias.py``)."""
+        check_alias_format(value)
+        return value
 
-    status_code = serializers.IntegerField()
-    message = serializers.CharField()
-    detail = ShortURLSerializer()
+    def validate_expires_at(self, value: datetime | None) -> datetime | None:
+        """In the future."""
+        check_future(value)
+        return value
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        """Alias used by another URL → 409; so is a long URL the owner has."""
+        check_alias_free(attrs.get("custom_alias"), self.instance, attrs)
+        check_not_duplicate(self.instance, attrs.get("original_url"))
+        return attrs
+
+    def create(self, validated_data: dict[str, Any]) -> ShortURL:
+        """New code for a new long URL; the owner's row for a known one."""
+        return create_short_url(**validated_data)
+
+    def update(self, instance: ShortURL, validated_data: dict[str, Any]) -> ShortURL:
+        """Save the fields, then the tags (names, not ``Tag`` objects)."""
+        tags = validated_data.pop("tags", None)
+        instance = super().update(instance, validated_data)
+        if tags is not None:
+            set_tags(instance, tags)
+        return instance

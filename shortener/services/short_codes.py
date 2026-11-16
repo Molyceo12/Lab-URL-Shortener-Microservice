@@ -1,22 +1,51 @@
-"""Create short URLs with random, unique short codes."""
+"""Create short URLs with unique short codes, and set their tags."""
 
-import secrets
 import string
+from collections.abc import Iterable
+from typing import Any
 
-from shortener.models import ShortURL
+from django.db import IntegrityError, transaction
+from sqids import Sqids
 
-ALPHABET = string.ascii_letters + string.digits
-CODE_LENGTH = 7  # 62**7 is about 3.5 trillion codes
+from shortener.models import ShortURL, Tag
 
-
-def generate_short_code(length: int = CODE_LENGTH) -> str:
-    """Return a random code of letters and digits."""
-    return "".join(secrets.choice(ALPHABET) for _ in range(length))
+CODE_LENGTH = 7
+_SQIDS = Sqids(alphabet=string.ascii_letters + string.digits, min_length=CODE_LENGTH)
 
 
-def create_short_url(original_url: str) -> ShortURL:
-    """Save ``original_url`` under a new code, drawing again on a clash."""
-    code = generate_short_code()
-    while ShortURL.objects.filter(short_code=code).exists():
-        code = generate_short_code()
-    return ShortURL.objects.create(original_url=original_url, short_code=code)
+def code_for(pk: int) -> str:
+    """The row's ID scrambled by Sqids: unique because the ID is."""
+    return str(_SQIDS.encode([pk]))
+
+
+@transaction.atomic
+def create_short_url(
+    original_url: str, *, owner: Any, tags: Iterable[str] = (), **details: Any
+) -> ShortURL:
+    """Save a long URL; an owner who already has it gets their row back.
+
+    Its clicks then aren't split. A new alias replaces the old one, and a new
+    row's code comes from its ID, so codes never clash.
+    """
+    try:
+        with transaction.atomic():
+            url = ShortURL.objects.create(
+                original_url=original_url, owner=owner, **details
+            )
+    except IntegrityError:
+        url = ShortURL.objects.get(owner=owner, original_url=original_url)
+        if details.get("custom_alias"):
+            url.custom_alias = details["custom_alias"]
+            url.save(update_fields=["custom_alias", "updated_at"])
+        return url
+    url.short_code = code_for(url.pk)
+    url.save(update_fields=["short_code"])
+    if tags:
+        set_tags(url, tags)
+    return url
+
+
+def set_tags(short_url: ShortURL, names: Iterable[str]) -> None:
+    """Replace the URL's tags; a name that doesn't exist yet becomes a new tag."""
+    tags = [Tag.objects.get_or_create(name=name.strip().lower())[0] for name in names]
+    short_url.tags.set(tags)

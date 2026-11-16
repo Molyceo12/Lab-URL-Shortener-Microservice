@@ -15,6 +15,7 @@ dependencies = [
     "psycopg[binary] (>=3.3.6,<4.0.0)",
     "gunicorn (>=26.2.0,<27.0.0)",
     "drf-spectacular (>=0.30.0,<0.31.0)",
+    "sqids (>=0.5,<0.6)",
 ]
 
 [tool.poetry]
@@ -47,6 +48,10 @@ target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "N", "UP", "B", "SIM", "DJ"]
+
+[tool.ruff.lint.per-file-ignores]
+# Django writes migrations; their help texts can be longer than a line.
+"*/migrations/*" = ["E501"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["url_shortener", "shortener", "accounts"]

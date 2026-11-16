@@ -4,12 +4,23 @@ Secrets and per-machine values come from environment variables or a ``.env``
 file (see ``.env.example``), never from the code.
 """
 
+import os
 from pathlib import Path
 
+import decouple
 import dj_database_url
-from decouple import Csv, config
+from decouple import Csv
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
+
+# The app factory can name the file, e.g. ".env.dev"; without one decouple finds
+# ".env" by itself. Real environment variables still win over the file.
+_ENV_FILE = os.environ.get("ENV_FILE")
+config = (
+    decouple.Config(decouple.RepositoryEnv(str(BASE_DIR / _ENV_FILE)))
+    if _ENV_FILE
+    else decouple.config
+)
 
 # No default: the app must not start with a guessable key.
 SECRET_KEY: str = config("SECRET_KEY")
@@ -68,6 +79,12 @@ DATABASES = {
     )
 }
 
+# Our own user (accounts/models/user.py): email login, tier.
+AUTH_USER_MODEL = "accounts.User"
+
+# Password of the seed_dev user; empty means that user can't log in.
+SEED_USER_PASSWORD: str = config("SEED_USER_PASSWORD", default="")
+
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": f"django.contrib.auth.password_validation.{name}"}
     for name in (
@@ -89,11 +106,27 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Print logs (and server error tracebacks) to the console, also with DEBUG off,
 # so `docker compose logs web` shows them.
+# Also saved to logs/app.log: 5 MB per file, the last 3 files kept.
+LOG_DIR = BASE_DIR / "logs"
+LOG_DIR.mkdir(exist_ok=True)
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
-    "handlers": {"console": {"class": "logging.StreamHandler"}},
-    "root": {"handlers": ["console"], "level": "INFO"},
+    "formatters": {
+        "plain": {"format": "{asctime} {levelname} {name}: {message}", "style": "{"}
+    },
+    "handlers": {
+        "console": {"class": "logging.StreamHandler"},
+        "file": {
+            "class": "logging.handlers.RotatingFileHandler",
+            "filename": LOG_DIR / "app.log",
+            "maxBytes": 5 * 1024 * 1024,
+            "backupCount": 3,
+            "formatter": "plain",
+            "encoding": "utf-8",
+        },
+    },
+    "root": {"handlers": ["console", "file"], "level": "INFO"},
 }
 
 # drf-spectacular builds the OpenAPI schema shown at /api/docs/.
@@ -102,6 +135,9 @@ REST_FRAMEWORK = {
     # JSON only, every response as {"status_code", "message", "detail"}.
     "DEFAULT_RENDERER_CLASSES": ["url_shortener.renderers.EnvelopeJSONRenderer"],
     "EXCEPTION_HANDLER": "url_shortener.exceptions.json_exception_handler",
+    # Lists come in pages: {"count", "next", "previous", "results"}.
+    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
+    "PAGE_SIZE": 20,
 }
 SPECTACULAR_SETTINGS = {
     "TITLE": "URL Shortener API",
