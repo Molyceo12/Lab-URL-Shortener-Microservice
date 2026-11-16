@@ -4,6 +4,7 @@ from drf_spectacular.utils import extend_schema
 from rest_framework_simplejwt.views import TokenObtainPairView
 
 from accounts.serializers import LoginSerializer
+from shortener.utils.messages import LOGIN_MESSAGES
 from url_shortener.exceptions import ErrorSerializer
 
 
@@ -21,4 +22,4 @@ class LoginView(TokenObtainPairView):
 
     serializer_class = LoginSerializer
     throttle_scope = "login"
-    success_messages = {"POST": "Logged in."}
+    success_messages = LOGIN_MESSAGES
