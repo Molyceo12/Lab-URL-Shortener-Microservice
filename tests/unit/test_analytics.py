@@ -33,6 +33,17 @@ def test_counts_clicks_per_day_and_per_country() -> None:
     ]
 
 
+def test_top_referrers_most_first_without_empty_ones() -> None:
+    """Referrers grouped and counted; clicks with no referrer are left out."""
+    url = make_url()
+    for referrer in ["https://x.com/", "https://x.com/", "https://g.com/", None]:
+        Click.objects.create(url=url, referrer=referrer)
+    assert url_analytics(url).top_referrers == [
+        {"referrer": "https://x.com/", "total": 2},
+        {"referrer": "https://g.com/", "total": 1},
+    ]
+
+
 def test_no_clicks_gives_zero_and_empty_lists() -> None:
     """A URL nobody opened yet."""
     numbers = url_analytics(make_url())

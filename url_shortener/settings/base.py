@@ -87,6 +87,9 @@ DATABASES = {
 # Our own user (accounts/models/user.py): email login, tier.
 AUTH_USER_MODEL = "accounts.User"
 
+# Folder with MaxMind's GeoLite2-City.mmdb; empty means clicks get no country/city.
+GEOIP_PATH: str = config("GEOIP_PATH", default="")
+
 # Password of the seed_dev user; empty means that user can't log in.
 SEED_USER_PASSWORD: str = config("SEED_USER_PASSWORD", default="")
 

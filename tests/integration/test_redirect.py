@@ -1,6 +1,7 @@
 """Tests for ``GET /<short_code>/``."""
 
 from datetime import timedelta
+from typing import Any
 
 import pytest
 from django.db import IntegrityError
@@ -8,6 +9,7 @@ from django.test import Client
 from django.utils import timezone
 
 from shortener.models import Click, ShortURL
+from shortener.services.geo import locate
 from tests.helpers import expire, owner
 
 
@@ -75,3 +77,25 @@ def test_url_deleted_while_clicked_is_404(
     monkeypatch.setattr("shortener.services.redirect.record_click", deleted)
     response = client.get("/abc1234/")
     assert response.status_code == 404
+
+
+@pytest.mark.django_db
+def test_click_saves_country_and_city_from_the_ip(
+    client: Client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The IP is looked up (GeoLite2) and the place is saved on the click."""
+    _url()
+    monkeypatch.setattr(
+        "shortener.services.clicks.locate", lambda ip: ("Rwanda", "Kigali")
+    )
+    client.get("/abc1234/")
+    assert (Click.objects.get().country, Click.objects.get().city) == (
+        "Rwanda",
+        "Kigali",
+    )
+
+
+def test_locate_gives_nothing_without_the_geoip_file(settings: Any) -> None:
+    """No GEOIP_PATH set: no lookup, no error."""
+    settings.GEOIP_PATH = ""
+    assert locate("41.186.1.2") == (None, None)
