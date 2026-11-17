@@ -17,14 +17,14 @@ def test_premium_owner_gets_the_numbers(client: Client, me: User, tier: str) -> 
     """Premium and Admin owners → 200 with total, per day and per country."""
     me.tier = tier
     me.save()
-    url = make_url()
+    url = make_url(click_count=1)
     Click.objects.create(url=url, country="Rwanda")
     response = client.get(PATH)
     assert response.status_code == 200
     body = response.json()
     assert body["message"] == "Analytics loaded."
     detail = body["detail"]
-    assert (detail["short_code"], detail["total_clicks"]) == ("abc1234", 1)
+    assert (detail["short_code"], detail["click_count"]) == ("abc1234", 1)
     assert [row["total"] for row in detail["clicks_per_day"]] == [1]
     assert detail["clicks_by_country"] == [{"country": "Rwanda", "total": 1}]
 

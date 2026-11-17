@@ -16,7 +16,7 @@ class AnalyticsSerializer(
     """Clicks of one URL: total, per day (oldest first), per country, top referrers."""
 
     short_code = serializers.CharField()
-    total_clicks = serializers.IntegerField()
+    click_count = serializers.IntegerField()
     clicks_per_day = DayClicksSerializer(many=True)
     clicks_by_country = CountryClicksSerializer(many=True)
     top_referrers = ReferrerClicksSerializer(many=True)

@@ -3,7 +3,6 @@ one URL."""
 
 from typing import Any
 
-from django.db.models import Count
 from rest_framework.exceptions import ValidationError
 from rest_framework.filters import BaseFilterBackend
 from rest_framework.request import Request
@@ -20,7 +19,7 @@ class ShortURLFilter(BaseFilterBackend):
         """Only your URLs; ``?status=``, ``?ordering=``, ``?tag=``; bad value → 400."""
         queryset = queryset.select_related("owner").prefetch_related("tags")
         if view.action != "list":
-            return queryset.annotate(total_clicks=Count("clicks"))
+            return queryset
         params = request.query_params
         queryset = queryset.filter(owner_id=request.user.pk)
         tag = params.get("tag")

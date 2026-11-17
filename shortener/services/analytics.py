@@ -16,7 +16,7 @@ class UrlAnalytics:
     """Total clicks, clicks per day (oldest first), per country and per referrer."""
 
     short_code: str
-    total_clicks: int
+    click_count: int
     clicks_per_day: list[dict[str, Any]]
     clicks_by_country: list[dict[str, Any]]
     top_referrers: list[dict[str, Any]]
@@ -32,7 +32,7 @@ def url_analytics(url: ShortURL) -> UrlAnalytics:
     )
     return UrlAnalytics(
         short_code=str(url.short_code),
-        total_clicks=sum(row["total"] for row in per_day),
+        click_count=url.click_count,
         clicks_per_day=per_day,
         clicks_by_country=url.clicks_by_country(),
         top_referrers=list(

@@ -14,7 +14,7 @@ pytestmark = pytest.mark.django_db
 
 def test_counts_clicks_per_day_and_per_country() -> None:
     """2 clicks yesterday, 1 today → 2 day rows, oldest first; countries grouped."""
-    url = make_url()
+    url = make_url(click_count=3)
     for country in ["Rwanda", "Rwanda", "Ghana"]:
         Click.objects.create(url=url, country=country)
     yesterday = timezone.now() - timedelta(days=1)
@@ -22,7 +22,7 @@ def test_counts_clicks_per_day_and_per_country() -> None:
 
     numbers = url_analytics(url)
 
-    assert (numbers.short_code, numbers.total_clicks) == ("abc1234", 3)
+    assert (numbers.short_code, numbers.click_count) == ("abc1234", 3)
     assert numbers.clicks_per_day == [
         {"day": yesterday.date(), "total": 2},
         {"day": timezone.now().date(), "total": 1},
@@ -47,5 +47,5 @@ def test_top_referrers_most_first_without_empty_ones() -> None:
 def test_no_clicks_gives_zero_and_empty_lists() -> None:
     """A URL nobody opened yet."""
     numbers = url_analytics(make_url())
-    assert numbers.total_clicks == 0
+    assert numbers.click_count == 0
     assert numbers.clicks_per_day == numbers.clicks_by_country == []

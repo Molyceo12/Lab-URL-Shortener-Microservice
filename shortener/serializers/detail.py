@@ -12,15 +12,14 @@ from shortener.validations.tier import has_paid_tier
 
 
 class ShortURLDetailSerializer(ShortURLSerializer):
-    """One URL, plus click totals counted by the database (``annotate``)."""
+    """One URL, plus its clicks per country (Premium only)."""
 
-    total_clicks = serializers.IntegerField(read_only=True)
     clicks_by_country = serializers.SerializerMethodField()
 
     class Meta(ShortURLSerializer.Meta):
-        """Same fields plus the click totals."""
+        """Same fields plus the clicks per country."""
 
-        fields = [*ShortURLSerializer.Meta.fields, "total_clicks", "clicks_by_country"]
+        fields = [*ShortURLSerializer.Meta.fields, "clicks_by_country"]
 
     def get_fields(self) -> dict[str, Any]:
         """Country stats are geo analytics: only paid tiers get them."""

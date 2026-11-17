@@ -235,12 +235,12 @@ def test_unknown_filter_returns_400(client: Client, query: str, message: str) ->
 
 
 def test_detail_shows_click_totals(client: Client) -> None:
-    """``total_clicks`` and per-country totals (most first; ``""`` = unknown)."""
+    """Per-country totals (most first; ``""`` = unknown); no second click count."""
     url = _url()
     for country in ["Ghana", "Rwanda", "Rwanda", ""]:
         Click.objects.create(url=url, country=country)
     detail = client.get(ONE_URL).json()["detail"]
-    assert detail["total_clicks"] == 4
+    assert "total_clicks" not in detail
     assert detail["clicks_by_country"] == [
         {"country": "Rwanda", "total": 2},
         {"country": "", "total": 1},
