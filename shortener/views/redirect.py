@@ -2,23 +2,27 @@
 
 from django.http import HttpResponseRedirect
 from drf_spectacular.utils import OpenApiResponse, extend_schema
-from rest_framework.decorators import api_view
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 
 from shortener.services.redirect import follow
+from shortener.utils.parameters import CODE_OR_ALIAS
 from url_shortener.exceptions import ErrorSerializer
 
 
 # A DRF view so a wrong code gets the same JSON error as the API.
 @extend_schema(
+    parameters=[CODE_OR_ALIAS],
     responses={
         302: OpenApiResponse(description="Redirect to the original URL."),
         404: ErrorSerializer,
         410: ErrorSerializer,
         500: ErrorSerializer,
-    }
+    },
 )
 @api_view(["GET"])
+@permission_classes([AllowAny])
 def redirect_to_original(request: Request, short_code: str) -> HttpResponseRedirect:
     """302 to the saved URL (temporary, so later clicks still reach us)."""
     return HttpResponseRedirect(follow(short_code, request))

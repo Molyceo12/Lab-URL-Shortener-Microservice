@@ -1,67 +1,186 @@
-"""Tests for registering and logging in with email and password."""
+"""Tests for ``/api/v1/auth/``: register, login, refresh."""
 
 from typing import Any
 
 import pytest
 from django.test import Client
+from rest_framework.exceptions import ValidationError
 
 from accounts.models import User
+from accounts.serializers import RegisterSerializer
+from tests.helpers import make_url
+from url_shortener.throttles import ScopedMinutesThrottle
 
 pytestmark = pytest.mark.django_db
 
-PASSWORD = "a-long-test-password"
+PASSWORD = "long-test-pass-42"
 
 
-def _post(client: Client, route: str, **data: Any) -> Any:
-    """POST JSON to ``/api/v1/users/<route>/``."""
-    return client.post(f"/api/v1/users/{route}/", data, content_type="application/json")
+def _register(client: Client, **data: Any) -> Any:
+    """POST a valid new account, changed by ``data``."""
+    body = {"email": "Ann@Example.com", "username": "ann", "password": PASSWORD, **data}
+    return client.post("/api/v1/auth/register/", body, content_type="application/json")
 
 
-def test_register_saves_the_user_with_a_hashed_password(client: Client) -> None:
-    """201 with ``id`` and ``email``; the password is never sent back."""
-    response = _post(client, "register", email="Ana@Example.com", password=PASSWORD)
+def test_register_creates_a_free_user_with_a_hashed_password(client: Client) -> None:
+    """201 with the user (no password); the password is saved hashed."""
+    response = _register(client, tier="premium")
     assert response.status_code == 201
-    assert response.json()["message"] == "Account created."
-    user = User.objects.get()
-    assert response.json()["detail"] == {"id": user.pk, "email": "ana@example.com"}
+    assert response.json() == {
+        "message": "Account created.",
+        "email": "ann@example.com",
+        "username": "ann",
+        "tier": "free",
+    }
+    user = User.objects.get(email="ann@example.com")
     assert user.password != PASSWORD
     assert user.check_password(PASSWORD)
 
 
 @pytest.mark.parametrize(
-    ("data", "status"),
+    ("data", "field", "text"),
     [
-        ({"email": "ana@example.com", "password": PASSWORD}, 400),
-        ({"email": "not-an-email", "password": PASSWORD}, 400),
-        ({"email": "bob@example.com"}, 400),
+        (
+            {"email": "TAKEN@example.com"},
+            "email",
+            "A user with this email already exists.",
+        ),
+        ({"password": "short"}, "password", "This password is too short."),
+        ({"password": "ann@example.com"}, "password", "too similar"),
+        ({"username": ""}, "username", "This field may not be blank."),
     ],
 )
-def test_register_refuses_used_or_bad_input(
-    client: Client, data: dict[str, str], status: int
+def test_register_refuses_bad_input(
+    client: Client, data: dict[str, str], field: str, text: str
 ) -> None:
-    """A used or bad email, or no password → 400 (the model's own checks)."""
-    User.objects.create_user(email="ana@example.com", username="ana")
-    assert _post(client, "register", **data).status_code == status
-
-
-def test_login_returns_the_user(client: Client) -> None:
-    """The right email and password give back ``id`` and ``email``."""
-    user = User.objects.create_user(
-        email="ana@example.com", username="ana", password=PASSWORD
+    """400 for a taken email (any case), a weak password or a missing field."""
+    User.objects.create_user(
+        email="taken@example.com", username="taken", password=PASSWORD
     )
-    response = _post(client, "login", email="ANA@example.com", password=PASSWORD)
+    response = _register(client, **data)
+    assert response.status_code == 400
+    assert text in " ".join(response.json()[field])
+    assert User.objects.count() == 1
+
+
+@pytest.fixture(name="user")
+def fixture_user() -> User:
+    """A saved user who can log in with ``PASSWORD``."""
+    return User.objects.create_user(
+        email="ann@example.com", username="ann", password=PASSWORD
+    )
+
+
+def _login(client: Client, email: str = "ann@example.com", **data: Any) -> Any:
+    """POST email + password to the login endpoint."""
+    body = {"email": email, "password": PASSWORD, **data}
+    return client.post("/api/v1/auth/login/", body, content_type="application/json")
+
+
+def _refresh(client: Client, token: str) -> Any:
+    """POST a refresh token to get a new access token."""
+    body = {"refresh": token}
+    return client.post("/api/v1/auth/refresh/", body, content_type="application/json")
+
+
+@pytest.mark.usefixtures("user")
+@pytest.mark.parametrize("email", ["ann@example.com", "ANN@Example.com"])
+def test_login_returns_access_and_refresh_tokens(client: Client, email: str) -> None:
+    """Right password (email in any case) → both tokens."""
+    response = _login(client, email)
     assert response.status_code == 200
-    assert response.json()["message"] == "Logged in."
-    assert response.json()["detail"] == {"id": user.pk, "email": "ana@example.com"}
+    body = response.json()
+    assert body["message"] == "Logged in."
+    assert set(body) == {"message", "access", "refresh"}
+
+
+@pytest.mark.usefixtures("user")
+@pytest.mark.parametrize("email", ["ann@example.com", "nobody@example.com"])
+def test_wrong_login_gets_401_with_one_message(client: Client, email: str) -> None:
+    """Wrong password and unknown email look the same, so emails can't be guessed."""
+    response = _login(client, email, password="not-the-password")
+    assert response.status_code == 401
+    assert response.json()["detail"] == (
+        "No active account found with the given credentials"
+    )
+
+
+@pytest.mark.usefixtures("user")
+def test_refresh_gives_a_new_access_token(client: Client) -> None:
+    """A refresh token from login → a new access token."""
+    refresh = _login(client).json()["refresh"]
+    response = _refresh(client, refresh)
+    assert response.status_code == 200
+    assert response.json()["message"] == "Token refreshed."
+    assert "access" in response.json()
+
+
+@pytest.mark.usefixtures("user")
+def test_sixth_login_in_a_minute_gets_429(client: Client) -> None:
+    """5 tries pass (even wrong ones); the 6th is refused, even if it is right."""
+    for _ in range(5):
+        assert _login(client, password="wrong-guess").status_code == 401
+    response = _login(client)
+    assert response.status_code == 429
+    assert response.json()["detail"].startswith("Request was throttled.")
+
+
+def test_sixth_register_gets_429(client: Client) -> None:
+    """Register: 5 tries per 3 minutes per IP."""
+    path = "/api/v1/auth/register/"
+    for _ in range(5):
+        assert client.post(path, {}, content_type="application/json").status_code == 400
+    assert client.post(path, {}, content_type="application/json").status_code == 429
+
+
+def test_refresh_has_no_limit(client: Client) -> None:
+    """A fake token can't pass the signature check, so refresh isn't throttled."""
+    path = "/api/v1/auth/refresh/"
+    for _ in range(30):
+        assert client.post(path, {}, content_type="application/json").status_code == 400
+
+
+def test_register_block_lasts_3_minutes(
+    client: Client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Still refused 2 minutes later; allowed again after 3."""
+    now = [1000.0]
+    monkeypatch.setattr(ScopedMinutesThrottle, "timer", lambda self: now[0])
+    path = "/api/v1/auth/register/"
+    for _ in range(5):
+        client.post(path, {}, content_type="application/json")
+    now[0] += 120
+    assert client.post(path, {}, content_type="application/json").status_code == 429
+    now[0] += 61
+    assert client.post(path, {}, content_type="application/json").status_code == 400
+
+
+def test_redirect_is_never_rate_limited(client: Client) -> None:
+    """Public short links always work: 25 visits in a row all redirect."""
+    make_url()
+    for _ in range(25):
+        assert client.get("/abc1234/").status_code == 302
+
+
+def test_bad_tokens_get_401(client: Client) -> None:
+    """A broken refresh token, or a broken access token on any API call → 401."""
+    assert _refresh(client, "not-a-token").status_code == 401
+    response = client.get("/api/v1/urls/", HTTP_AUTHORIZATION="Bearer not-a-token")
+    assert response.status_code == 401
 
 
 @pytest.mark.parametrize(
-    ("email", "password"),
-    [("ana@example.com", "wrong-password"), ("nobody@example.com", PASSWORD)],
+    ("taken", "field"),
+    [({"email": "ANN@example.com"}, "email"), ({"username": "ann"}, "username")],
 )
-def test_wrong_login_returns_401(client: Client, email: str, password: str) -> None:
-    """A wrong password or an unknown email → 401."""
-    User.objects.create_user(email="ana@example.com", username="ana", password=PASSWORD)
-    response = _post(client, "login", email=email, password=password)
-    assert response.status_code == 401
-    assert response.json()["detail"] == "Wrong email or password."
+def test_register_taken_at_the_same_moment_is_400(
+    taken: dict[str, str], field: str
+) -> None:
+    """Another sign-up saved the same email (or username) after our check: 400."""
+    User.objects.create_user(
+        **{"email": "other@example.com", "username": "other", **taken}
+    )
+    data = {"email": "ann@example.com", "username": "ann", "password": PASSWORD}
+    with pytest.raises(ValidationError) as error:
+        RegisterSerializer().create(data)
+    assert field in error.value.detail

@@ -1,7 +1,4 @@
-"""Errors in the shared shape: ``{"status_code", "message", "detail"}``.
-
-DRF errors are wrapped by ``EnvelopeJSONRenderer``.
-"""
+"""Our own API errors, and a 500 that is logged instead of an HTML page."""
 
 import logging
 from typing import Any
@@ -23,17 +20,6 @@ class Conflict(APIException):
     default_detail = "Conflict."
 
 
-class WrongLogin(APIException):
-    """401 for a wrong email or password.
-
-    DRF turns its own ``AuthenticationFailed`` into 403 when no auth scheme is
-    set, so login raises this instead.
-    """
-
-    status_code = status.HTTP_401_UNAUTHORIZED
-    default_detail = "Wrong email or password."
-
-
 class Gone(APIException):
     """410: the resource existed but is no longer available, e.g. expired."""
 
@@ -42,25 +28,19 @@ class Gone(APIException):
 
 
 def json_exception_handler(exc: Exception, context: dict[str, Any]) -> Response:
-    """Keep only DRF's error ``detail``; the renderer adds the rest.
+    """DRF's own error body, e.g. ``{"detail": "Not found."}`` or field errors.
 
-    Field errors stay a dict, e.g. ``{"original_url": ["Enter a valid URL."]}``.
-    Any other error (a bug, the database down) is logged and becomes a 500.
+    Any other error (a bug, the database down) is logged and becomes a JSON 500.
     """
     response = exception_handler(exc, context)
     if response is None:
         logger.error("Unhandled error in %s", context.get("view"), exc_info=exc)
-        return Response(SERVER_ERROR, status=500)
-    data = response.data
-    if isinstance(data, dict) and "detail" in data:
-        response.data = data["detail"]
+        return Response({"detail": SERVER_ERROR}, status=500)
     return response
 
 
 # Only describes the error body for Swagger; it never saves anything.
 class ErrorSerializer(serializers.Serializer[Any]):  # pylint: disable=abstract-method
-    """Shape of every error, for the Swagger docs."""
+    """Shape of an error for the Swagger docs (field errors list each field)."""
 
-    status_code = serializers.IntegerField()
-    message = serializers.CharField()
-    detail = serializers.JSONField()
+    detail = serializers.CharField()

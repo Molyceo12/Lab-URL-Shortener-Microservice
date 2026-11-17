@@ -33,7 +33,7 @@ graph LR
     click stats, update and delete short URLs.
   - **Redirect** (`/<code or alias>/`): sends the visitor on (`302`) and saves a click.
   - **Swagger** (`/api/docs/`) and **Django admin** (`/admin/`).
-  - **Renderer**: gives every JSON response the same `{status_code, message, detail}` shape.
+  - **Messages**: every success body has a `message` field first (a serializer field; lists put it on the page); errors keep DRF's shape (`{"detail": ...}` or field errors).
   - **Logs**: console and `logs/app.log`, kept in the `app_logs` volume.
 - **PostgreSQL (`db`)**: stores users, short URLs, tags and clicks in the
   `postgres_data` volume; open it from your PC on port `5433` (e.g. pgAdmin).

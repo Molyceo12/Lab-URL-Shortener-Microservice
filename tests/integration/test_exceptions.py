@@ -8,11 +8,7 @@ from django.test import Client
 
 from tests.helpers import owner
 
-SERVER_ERROR = {
-    "status_code": 500,
-    "message": "Internal server error.",
-    "detail": "Internal server error.",
-}
+SERVER_ERROR = {"detail": "Internal server error."}
 
 
 @pytest.mark.django_db
@@ -27,7 +23,7 @@ SERVER_ERROR = {
     ],
 )
 def test_crash_returns_json_500_and_logs(
-    client: Client,
+    auth_client: Client,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
     target: str,
@@ -39,7 +35,7 @@ def test_crash_returns_json_500_and_logs(
     crash = MagicMock(side_effect=DatabaseError("database is down"))
     monkeypatch.setattr(target, crash)
     method, path = call
-    response = getattr(client, method)(path, data)
+    response = getattr(auth_client, method)(path, data)
     crash.assert_called_once()
     assert response.status_code == 500
     assert response.json() == SERVER_ERROR

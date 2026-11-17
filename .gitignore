@@ -26,3 +26,7 @@ Thumbs.db
 
 # Local notes and plans
 docs/
+
+# GeoIP database (DB-IP Lite, ~127 MB): download it, never commit it.
+assets/*.mmdb
+assets/*.mmdb.gz

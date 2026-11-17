@@ -32,8 +32,8 @@ def _seed() -> str:
 @pytest.mark.usefixtures("dev")
 def test_creates_user_tags_urls_and_clicks() -> None:
     """One run fills every table, covers every case and says what it made."""
-    assert _seed() == "Seeded 1 user, 4 tags, 5 URLs, 12 clicks."
-    assert User.objects.get().tier == User.Tier.PREMIUM
+    assert _seed() == "Seeded 2 users, 4 tags, 5 URLs, 12 clicks."
+    assert User.objects.get(email="seed@example.com").tier == User.Tier.PREMIUM
     # Active, expired and switched-off URLs are all there.
     assert (ShortURL.objects.active_urls().count(), Click.objects.count()) == (3, 12)
     assert ShortURL.objects.expired_urls().count() == 1
@@ -63,7 +63,7 @@ def test_password_comes_from_env_or_is_unusable(dev: Any, password: str) -> None
     """``SEED_USER_PASSWORD`` is the password; without it, nobody can log in."""
     dev.SEED_USER_PASSWORD = password
     _seed()
-    user = User.objects.get()
+    user = User.objects.get(email="seed@example.com")
     if password:
         assert user.check_password(password)
     else:

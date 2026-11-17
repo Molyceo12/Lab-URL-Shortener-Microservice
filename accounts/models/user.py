@@ -4,28 +4,39 @@ from typing import Any
 
 from django.contrib.auth.models import AbstractUser
 from django.db import models
+from django.db.models.functions import Lower
 
 
 class User(AbstractUser):
-    """A user who logs in with email; ``tier`` sets their limits (Module 7)."""
+    """Logs in with email; ``tier`` sets the URL limits."""
 
-    # TextChoices is str + Enum, so pylint counts many parents; that's Django's design.
     class Tier(models.TextChoices):  # pylint: disable=too-many-ancestors
-        """Business tier. ``admin`` gives no admin rights: ``is_staff`` does."""
+        """Business tier only. Admin rights come from ``is_staff``."""
 
         FREE = "free", "Free"
         PREMIUM = "premium", "Premium"
         ADMIN = "admin", "Admin"
 
     email = models.EmailField(unique=True)
-    is_premium = models.BooleanField(default=False)
+    # The database works it out from tier, so a bulk update can't leave it wrong.
+    is_premium = models.GeneratedField(
+        expression=models.Q(tier="premium"),  # type: ignore[arg-type]
+        output_field=models.BooleanField(),
+        db_persist=True,
+    )
     tier = models.CharField(max_length=10, choices=Tier.choices, default=Tier.FREE)
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = ["username"]
 
+    class Meta(AbstractUser.Meta):  # type: ignore[name-defined,misc]
+        """``Bob@x.com`` and ``bob@x.com`` are one account, even without ``save()``."""
+
+        constraints = [
+            models.UniqueConstraint(Lower("email"), name="user_email_unique_any_case")
+        ]
+
     def save(self, *args: Any, **kwargs: Any) -> None:
-        """Lowercase the email and keep ``is_premium`` in step with ``tier``."""
+        """Lowercase the email (the constraint only refuses case duplicates)."""
         self.email = self.email.lower()
-        self.is_premium = self.tier == self.Tier.PREMIUM
         super().save(*args, **kwargs)

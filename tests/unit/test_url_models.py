@@ -70,3 +70,11 @@ def test_default_tags_migration_and_its_undo() -> None:
     assert list(Tag.objects.values_list("name", flat=True)) == ["docs"]
     migration.add_tags(apps, None)
     assert Tag.objects.count() == 3
+
+
+@pytest.mark.django_db
+def test_tag_name_is_unique_in_any_case_without_save() -> None:
+    """The database refuses ``Docs`` when ``docs`` exists, even in a bulk insert."""
+    Tag.objects.create(name="docs")
+    with pytest.raises(IntegrityError):
+        Tag.objects.bulk_create([Tag(name="Docs")])
