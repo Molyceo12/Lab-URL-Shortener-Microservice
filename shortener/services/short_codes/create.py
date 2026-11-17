@@ -1,24 +1,16 @@
-"""Create short URLs with unique short codes, and set their tags."""
+"""Create a short URL, or update the owner's row when they already have it."""
 
-import string
 from collections.abc import Iterable
 from typing import Any
 
 from django.db import IntegrityError, transaction
-from sqids import Sqids
 
-from shortener.models import ShortURL, Tag
+from shortener.models import ShortURL
+from shortener.services.short_codes.codes import code_for
+from shortener.services.short_codes.tags import set_tags
 from shortener.utils.messages import ALIAS_TAKEN
 from shortener.validations.tier import check_active_limit
 from url_shortener.exceptions import Conflict
-
-CODE_LENGTH = 7
-_SQIDS = Sqids(alphabet=string.ascii_letters + string.digits, min_length=CODE_LENGTH)
-
-
-def code_for(pk: int) -> str:
-    """The row's ID scrambled by Sqids: unique because the ID is."""
-    return str(_SQIDS.encode([pk]))
 
 
 @transaction.atomic
@@ -75,9 +67,3 @@ def _resubmit(url: ShortURL, tags: Iterable[str], details: dict[str, Any]) -> Sh
         set_tags(url, tags)
     url.resubmitted = True
     return url
-
-
-def set_tags(short_url: ShortURL, names: Iterable[str]) -> None:
-    """Replace the URL's tags; a name that doesn't exist yet becomes a new tag."""
-    tags = [Tag.objects.get_or_create(name=name.strip().lower())[0] for name in names]
-    short_url.tags.set(tags)
