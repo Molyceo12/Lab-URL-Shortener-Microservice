@@ -3,6 +3,7 @@
 from datetime import timedelta
 
 import pytest
+from django.db import IntegrityError
 from django.test import Client
 from django.utils import timezone
 
@@ -59,3 +60,18 @@ def test_unknown_inactive_or_expired_is_refused(
     assert response.status_code == status
     assert response.json() == {"status_code": status, "message": text, "detail": text}
     assert not Click.objects.exists()
+
+
+@pytest.mark.django_db
+def test_url_deleted_while_clicked_is_404(
+    client: Client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The owner deletes the URL as the click is saved: 404, not a crash."""
+    _url()
+
+    def deleted(*args: object) -> None:
+        raise IntegrityError("url_id not in shortener_shorturl")
+
+    monkeypatch.setattr("shortener.services.redirect.record_click", deleted)
+    response = client.get("/abc1234/")
+    assert response.status_code == 404

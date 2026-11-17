@@ -1,5 +1,6 @@
 """Follow a short URL: find it, check it, record the visit."""
 
+from django.db import IntegrityError
 from django.db.models import Q
 from rest_framework.exceptions import NotFound
 from rest_framework.request import Request
@@ -21,5 +22,9 @@ def follow(short_code: str, request: Request) -> str:
         raise NotFound("Short code not found.")
     if short_url.is_expired:
         raise Gone("This short URL has expired.")
-    record_click(short_url, request)
+    try:
+        record_click(short_url, request)
+    except IntegrityError:
+        # The owner deleted the URL between our lookup and the click's save.
+        raise NotFound("Short code not found.") from None
     return str(short_url.original_url)
