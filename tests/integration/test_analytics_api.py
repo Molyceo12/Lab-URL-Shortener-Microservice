@@ -23,7 +23,7 @@ def test_premium_owner_gets_the_numbers(client: Client, me: User, tier: str) -> 
     assert response.status_code == 200
     body = response.json()
     assert body["message"] == "Analytics loaded."
-    detail = body["detail"]
+    detail = body
     assert (detail["short_code"], detail["click_count"]) == ("abc1234", 1)
     assert [row["total"] for row in detail["clicks_per_day"]] == [1]
     assert detail["clicks_by_country"] == [{"country": "Rwanda", "total": 1}]
@@ -35,7 +35,7 @@ def test_analytics_by_alias(client: Client) -> None:
     make_url(custom_alias="docs")
     response = client.get("/api/v1/analytics/docs/")
     assert response.status_code == 200
-    assert response.json()["detail"]["short_code"] == "abc1234"
+    assert response.json()["short_code"] == "abc1234"
 
 
 def test_free_user_gets_403(client: Client) -> None:
@@ -43,7 +43,7 @@ def test_free_user_gets_403(client: Client) -> None:
     make_url()
     response = client.get(PATH)
     assert response.status_code == 403
-    assert response.json()["message"] == "Analytics are for Premium users."
+    assert response.json()["detail"] == "Analytics are for Premium users."
 
 
 @pytest.mark.usefixtures("premium")
@@ -52,7 +52,7 @@ def test_someone_elses_url_gets_403(client: Client) -> None:
     make_url(owner=User.objects.create_user(email="ana@example.com", username="ana"))
     response = client.get(PATH)
     assert response.status_code == 403
-    assert response.json()["message"] == "You can only see your own short URLs."
+    assert response.json()["detail"] == "You can only see your own short URLs."
 
 
 @pytest.mark.usefixtures("premium")

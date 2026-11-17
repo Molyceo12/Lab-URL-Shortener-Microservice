@@ -13,7 +13,6 @@ from shortener.filters.short_url import ORDERINGS, STATUS_QUERIES, ShortURLFilte
 from shortener.models import ShortURL
 from shortener.permissions import IsOwnerOrReadOnly
 from shortener.serializers import (
-    ShortURLCreatedSerializer,
     ShortURLDetailSerializer,
     ShortURLSerializer,
 )
@@ -39,8 +38,8 @@ UPDATED = {200: ShortURLDetailSerializer, 409: ErrorSerializer, **DETAIL_ERRORS}
     ),
     create=extend_schema(
         responses={
-            201: ShortURLCreatedSerializer,
-            200: ShortURLCreatedSerializer,
+            201: ShortURLSerializer,
+            200: ShortURLSerializer,
             403: ErrorSerializer,
             409: ErrorSerializer,
             **ERRORS,

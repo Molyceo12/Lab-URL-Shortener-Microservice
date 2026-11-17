@@ -60,7 +60,7 @@ def test_unknown_inactive_or_expired_is_refused(
         expire(_url(expires_at=timezone.now() + timedelta(seconds=1)))
     response = client.get("/abc1234/")
     assert response.status_code == status
-    assert response.json() == {"status_code": status, "message": text, "detail": text}
+    assert response.json() == {"detail": text}
     assert not Click.objects.exists()
 
 

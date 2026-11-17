@@ -34,7 +34,7 @@ def test_free_user_cannot_create_an_11th_active_url(client: Client) -> None:
     _fill_active_urls()
     response = _post(client)
     assert response.status_code == 403
-    assert response.json()["message"] == LIMIT_MESSAGE
+    assert response.json()["detail"] == LIMIT_MESSAGE
 
 
 def test_switched_off_and_expired_urls_do_not_count(client: Client) -> None:
@@ -56,7 +56,7 @@ def test_free_user_cannot_reactivate_at_the_limit(client: Client) -> None:
         "/api/v1/urls/off1111/", {"is_active": True}, content_type="application/json"
     )
     assert response.status_code == 403
-    assert response.json()["message"] == LIMIT_MESSAGE
+    assert response.json()["detail"] == LIMIT_MESSAGE
 
 
 @pytest.mark.parametrize("tier", [User.Tier.PREMIUM, User.Tier.ADMIN])
@@ -72,7 +72,7 @@ def test_free_user_cannot_use_an_alias(client: Client) -> None:
     """Free → 403 on create and on update; nothing is saved."""
     response = _post(client, custom_alias="docs")
     assert response.status_code == 403
-    assert response.json()["message"] == ALIAS_MESSAGE
+    assert response.json()["detail"] == ALIAS_MESSAGE
     make_url()
     response = client.patch(
         "/api/v1/urls/abc1234/",
@@ -92,7 +92,7 @@ def test_premium_user_can_use_an_alias(client: Client) -> None:
     """Premium → 201 with the alias."""
     response = _post(client, custom_alias="docs")
     assert response.status_code == 201
-    assert response.json()["detail"]["custom_alias"] == "docs"
+    assert response.json()["custom_alias"] == "docs"
 
 
 @pytest.mark.parametrize(
@@ -109,10 +109,10 @@ def test_only_http_and_https_urls_are_accepted(
     """Other schemes or no scheme → 400."""
     response = _post(client, original_url=url)
     assert response.status_code == 400
-    assert response.json()["detail"]["original_url"] == [error]
+    assert response.json()["original_url"] == [error]
 
 
 def test_url_is_saved_without_spaces(client: Client) -> None:
     """Spaces around the URL are trimmed before saving."""
     response = _post(client, original_url="  https://example.com/page  ")
-    assert response.json()["detail"]["original_url"] == "https://example.com/page"
+    assert response.json()["original_url"] == "https://example.com/page"

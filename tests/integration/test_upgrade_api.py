@@ -25,7 +25,7 @@ def test_free_user_upgrades_to_premium(auth_client: Client, me: User) -> None:
     response = _upgrade(auth_client)
     assert response.status_code == 200
     assert response.json()["message"] == "Upgraded to Premium."
-    assert response.json()["detail"] == {"tier": "premium"}
+    assert response.json() == {"message": "Upgraded to Premium.", "tier": "premium"}
     me.refresh_from_db()
     assert me.tier == User.Tier.PREMIUM
     assert me.is_premium
@@ -38,14 +38,14 @@ def test_only_free_users_can_upgrade(auth_client: Client, me: User, tier: str) -
     me.save()
     response = _upgrade(auth_client)
     assert response.status_code == 400
-    assert response.json()["message"] == "Only Free users can upgrade."
+    assert response.json()["tier"] == ["Only Free users can upgrade."]
 
 
 def test_payment_id_and_plan_are_required(auth_client: Client) -> None:
     """Neither sent → ``400`` on both fields."""
     response = auth_client.post(PATH, {}, content_type="application/json")
     assert response.status_code == 400
-    assert {"payment_id", "plan"} <= set(response.json()["detail"])
+    assert {"payment_id", "plan"} <= set(response.json())
 
 
 @pytest.mark.parametrize("plan", ["free", "admin", "gold"])
@@ -53,7 +53,7 @@ def test_only_the_premium_plan_can_be_bought(auth_client: Client, plan: str) -> 
     """Admin is not for sale; Free is not an upgrade."""
     response = _upgrade(auth_client, plan=plan)
     assert response.status_code == 400
-    assert "plan" in response.json()["detail"]
+    assert "plan" in response.json()
 
 
 def test_upgrade_needs_a_token(client: Client) -> None:

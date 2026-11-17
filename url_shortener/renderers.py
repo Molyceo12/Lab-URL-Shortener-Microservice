@@ -1,35 +1,25 @@
-"""One JSON shape for every API response: ``{status_code, message, detail}``.
-
-``message`` is short text a client can show as a toast.
-"""
+"""JSON with the view's success ``message`` as the first field of the body."""
 
 from collections.abc import Mapping
-from http import HTTPStatus
 from typing import Any
 
 from rest_framework.renderers import JSONRenderer
 
-from url_shortener.utils import first_text, success_message
+
+def success_message(context: Mapping[str, Any]) -> str:
+    """The view's text for this method, only for a success (below 400)."""
+    request, response = context.get("request"), context["response"]
+    if request is None or response.status_code >= 400:
+        return ""
+    messages = getattr(context.get("view"), "success_messages", {})
+    return str(messages.get(request.method, ""))
 
 
-def envelope(status_code: int, detail: Any, message: str = "") -> dict[str, Any]:
-    """Wrap ``detail``. Message: the one given, else the error text, else the HTTP
-    reason (e.g. ``Created``), else ``""`` for a code Python doesn't know."""
-    if not message and status_code >= 400:
-        message = first_text(detail)
-    if not message:
-        try:
-            message = HTTPStatus(status_code).phrase
-        except ValueError:
-            message = ""
-    return {"status_code": status_code, "message": message, "detail": detail}
+class MessageJSONRenderer(JSONRenderer):
+    """Adds ``"message"`` first, e.g. ``{"message": "Short URL created.", ...}``.
 
-
-class EnvelopeJSONRenderer(JSONRenderer):
-    """Wraps every DRF response, success or error.
-
-    A view sets success toasts per method, e.g.
-    ``success_messages = {"POST": "Short URL created."}``.
+    A view sets the text per method: ``success_messages = {"POST": "..."}``.
+    Errors and bodies that aren't objects are left exactly as DRF made them.
     """
 
     def render(
@@ -38,10 +28,11 @@ class EnvelopeJSONRenderer(JSONRenderer):
         accepted_media_type: str | None = None,
         renderer_context: Mapping[str, Any] | None = None,
     ) -> bytes:
-        """``204 No Content`` stays empty: HTTP forbids a body there."""
+        """``{"message": ..., **data}`` when the view has a message for it."""
         context = renderer_context or {}
-        response = context.get("response")
-        if response is not None and response.status_code != 204:
-            data = envelope(response.status_code, data, success_message(context))
+        if context.get("response") is not None and isinstance(data, dict):
+            message = success_message(context)
+            if message:
+                data = {"message": message, **data}
         body: bytes = super().render(data, accepted_media_type, renderer_context)
         return body

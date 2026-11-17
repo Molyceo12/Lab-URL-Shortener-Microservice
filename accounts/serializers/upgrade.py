@@ -30,7 +30,9 @@ class UpgradeSerializer(serializers.ModelSerializer[User]):
         with transaction.atomic():
             user = User.objects.select_for_update().get(pk=instance.pk)
             if user.tier != User.Tier.FREE:
-                raise serializers.ValidationError("Only Free users can upgrade.")
+                raise serializers.ValidationError(
+                    {"tier": ["Only Free users can upgrade."]}
+                )
             user.tier = validated_data["plan"]
             user.save()
         return user

@@ -145,8 +145,8 @@ REST_FRAMEWORK = {
     ],
     # Every API needs a token; open views say permission_classes = [AllowAny].
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
-    # JSON only, every response as {"status_code", "message", "detail"}.
-    "DEFAULT_RENDERER_CLASSES": ["url_shortener.renderers.EnvelopeJSONRenderer"],
+    # JSON only; a success body starts with the view's "message".
+    "DEFAULT_RENDERER_CLASSES": ["url_shortener.renderers.MessageJSONRenderer"],
     "EXCEPTION_HANDLER": "url_shortener.exceptions.json_exception_handler",
     # Lists come in pages: {"count", "next", "previous", "results"}.
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
@@ -169,4 +169,8 @@ SPECTACULAR_SETTINGS = {
     "TITLE": "URL Shortener API",
     "DESCRIPTION": "Turn a long URL into a short code and redirect it back.",
     "VERSION": "1.0.0",
+    "POSTPROCESSING_HOOKS": [
+        "drf_spectacular.hooks.postprocess_schema_enums",
+        "url_shortener.schema.add_success_message",
+    ],
 }

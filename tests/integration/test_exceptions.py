@@ -8,11 +8,7 @@ from django.test import Client
 
 from tests.helpers import owner
 
-SERVER_ERROR = {
-    "status_code": 500,
-    "message": "Internal server error.",
-    "detail": "Internal server error.",
-}
+SERVER_ERROR = {"detail": "Internal server error."}
 
 
 @pytest.mark.django_db
