@@ -9,7 +9,7 @@ from rest_framework import serializers
 from shortener.models import ShortURL
 from shortener.serializers.fields import TagNamesField
 from shortener.services.short_codes import create_short_url, set_tags
-from shortener.utils.messages import ALIAS_TAKEN
+from shortener.utils.messages import ALIAS_TAKEN, SHORT_URL_MESSAGES
 from shortener.validations.alias import check_alias_format, check_alias_free
 from shortener.validations.expiry import check_future
 from shortener.validations.tier import check_active_limit, check_alias_allowed
@@ -20,6 +20,7 @@ from url_shortener.exceptions import Conflict
 class ShortURLSerializer(serializers.ModelSerializer[ShortURL]):
     """Takes the URL and its details; returns them with the code and link."""
 
+    message = serializers.SerializerMethodField()
     short_url = serializers.SerializerMethodField()
     custom_alias = serializers.RegexField(
         r"^[A-Za-z0-9-]+$", max_length=50, required=False, allow_null=True
@@ -35,6 +36,7 @@ class ShortURLSerializer(serializers.ModelSerializer[ShortURL]):
 
         model = ShortURL
         fields = [
+            "message",
             "original_url",
             "short_code",
             "short_url",
@@ -52,6 +54,20 @@ class ShortURLSerializer(serializers.ModelSerializer[ShortURL]):
         read_only_fields = ["short_code", "click_count", "created_at", "updated_at"]
 
         validators: list[Any] = []
+
+    def get_fields(self) -> dict[str, Any]:
+        """A list item has no message: the page has one (``ShortURLPagination``)."""
+        fields: dict[str, Any] = super().get_fields()
+        if getattr(self.context.get("view"), "action", None) == "list":
+            fields.pop("message")
+        return fields
+
+    def get_message(self, obj: ShortURL) -> str:
+        """The text for the view's action; a resubmitted URL says it was updated."""
+        action = getattr(self.context.get("view"), "action", None)
+        return SHORT_URL_MESSAGES.get(
+            "resubmitted" if obj.resubmitted else str(action), ""
+        )
 
     def get_short_url(self, obj: ShortURL) -> str:
         """Full link to open, e.g. ``http://localhost:8000/aB3xY9z/``."""

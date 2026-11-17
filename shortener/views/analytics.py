@@ -7,7 +7,6 @@ from rest_framework.permissions import IsAuthenticated
 from shortener.models import ShortURL
 from shortener.permissions import IsOwner, IsPremium
 from shortener.serializers import AnalyticsSerializer
-from shortener.utils.messages import ANALYTICS_MESSAGES
 from shortener.utils.mixins import CodeOrAliasMixin
 from shortener.utils.parameters import CODE_OR_ALIAS
 from url_shortener.exceptions import ErrorSerializer
@@ -26,4 +25,3 @@ class AnalyticsView(CodeOrAliasMixin, generics.RetrieveAPIView):  # type: ignore
     permission_classes = [IsAuthenticated, IsPremium, IsOwner]
     serializer_class = AnalyticsSerializer
     queryset = ShortURL.objects.all()
-    success_messages = ANALYTICS_MESSAGES

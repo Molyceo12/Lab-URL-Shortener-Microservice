@@ -3,17 +3,17 @@
 from drf_spectacular.utils import extend_schema
 from rest_framework_simplejwt.views import TokenRefreshView
 
-from accounts.utils.messages import REFRESH_MESSAGES
+from accounts.serializers import RefreshSerializer
 from url_shortener.exceptions import ErrorSerializer
 
 
 @extend_schema(
     responses={
-        200: TokenRefreshView.serializer_class,
+        200: RefreshSerializer,
         **dict.fromkeys([400, 401, 500], ErrorSerializer),
     }
 )
 class RefreshView(TokenRefreshView):
     """A ``refresh`` token → a new ``access`` token."""
 
-    success_messages = REFRESH_MESSAGES
+    serializer_class = RefreshSerializer

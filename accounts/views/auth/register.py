@@ -5,7 +5,6 @@ from rest_framework import generics
 from rest_framework.permissions import AllowAny
 
 from accounts.serializers import RegisterSerializer
-from accounts.utils.messages import REGISTER_MESSAGES
 from url_shortener.exceptions import ErrorSerializer
 
 
@@ -24,4 +23,3 @@ class RegisterView(generics.CreateAPIView):  # type: ignore[type-arg]
     serializer_class = RegisterSerializer
     permission_classes = [AllowAny]
     throttle_scope = "register"
-    success_messages = REGISTER_MESSAGES

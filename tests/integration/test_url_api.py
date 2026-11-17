@@ -290,3 +290,15 @@ def test_update_keeps_or_replaces_tags_and_clears_the_alias(client: Client) -> N
         False,
         None,
     )
+
+
+def test_message_comes_first_and_list_items_have_none(client: Client) -> None:
+    """One URL: ``message`` is the first field. A list: one message for the page."""
+    _url()
+    one = client.get(ONE_URL).json()
+    assert next(iter(one)) == "message"
+    assert one["message"] == "Short URL loaded."
+    page = client.get("/api/v1/urls/").json()
+    assert next(iter(page)) == "message"
+    assert page["message"] == "Short URLs loaded."
+    assert "message" not in page["results"][0]

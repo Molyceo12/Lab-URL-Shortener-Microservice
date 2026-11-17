@@ -16,8 +16,8 @@ from shortener.serializers import (
     ShortURLDetailSerializer,
     ShortURLSerializer,
 )
-from shortener.utils.messages import SHORT_URL_MESSAGES
 from shortener.utils.mixins import ActionMixin, CodeOrAliasMixin, ResubmitMixin
+from shortener.utils.pagination import ShortURLPagination
 from shortener.utils.parameters import CODE_OR_ALIAS
 from shortener.utils.serializer_classes import SHORT_URL_SERIALIZERS
 from url_shortener.exceptions import ErrorSerializer
@@ -75,5 +75,5 @@ class ShortURLViewSet(
     serializer_class = ShortURLSerializer
     serializer_classes = SHORT_URL_SERIALIZERS
     filter_backends = [ShortURLFilter]
-    action_messages = SHORT_URL_MESSAGES
+    pagination_class = ShortURLPagination
     lookup_field = "short_code"

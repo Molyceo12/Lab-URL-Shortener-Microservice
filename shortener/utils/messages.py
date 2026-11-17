@@ -11,4 +11,4 @@ SHORT_URL_MESSAGES = {
     "resubmitted": "You already had this URL; its details were updated.",
 }
 
-ANALYTICS_MESSAGES = {"GET": "Analytics loaded."}
+ANALYTICS_MESSAGE = "Analytics loaded."

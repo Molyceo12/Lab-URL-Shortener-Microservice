@@ -4,7 +4,6 @@ from drf_spectacular.utils import extend_schema
 from rest_framework import generics
 
 from accounts.serializers import UpgradeSerializer
-from accounts.utils.messages import UPGRADE_MESSAGES
 from accounts.utils.mixins import CurrentUserUpdateMixin
 from url_shortener.exceptions import ErrorSerializer
 
@@ -19,5 +18,4 @@ class UpgradeView(CurrentUserUpdateMixin, generics.UpdateAPIView):  # type: igno
     """Upgrade the logged-in Free user to Premium with a ``payment_id``."""
 
     serializer_class = UpgradeSerializer
-    success_messages = UPGRADE_MESSAGES
     http_method_names = ["post"]

@@ -9,6 +9,8 @@ from rest_framework import serializers
 from rest_framework.validators import UniqueValidator
 
 from accounts.models import User
+from accounts.utils.messages import REGISTER_MESSAGE
+from url_shortener.fields import MessageField
 
 EMAIL_TAKEN = "A user with this email already exists."
 
@@ -30,12 +32,13 @@ class RegisterSerializer(serializers.ModelSerializer[User]):
         ]
     )
     password = serializers.CharField(write_only=True, style={"input_type": "password"})
+    message = MessageField(REGISTER_MESSAGE)
 
     class Meta:
         """The client sends email, username and password."""
 
         model = User
-        fields = ["email", "username", "password", "tier"]
+        fields = ["message", "email", "username", "password", "tier"]
         read_only_fields = ["tier"]
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:

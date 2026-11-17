@@ -1,9 +1,9 @@
-"""Success messages of the account views."""
+"""Success messages of the account endpoints."""
 
-LOGIN_MESSAGES = {"POST": "Logged in."}
+LOGIN_MESSAGE = "Logged in."
 
-REFRESH_MESSAGES = {"POST": "Token refreshed."}
+REFRESH_MESSAGE = "Token refreshed."
 
-REGISTER_MESSAGES = {"POST": "Account created."}
+REGISTER_MESSAGE = "Account created."
 
-UPGRADE_MESSAGES = {"POST": "Upgraded to Premium."}
+UPGRADE_MESSAGE = "Upgraded to Premium."

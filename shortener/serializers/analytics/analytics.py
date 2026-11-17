@@ -8,6 +8,8 @@ from shortener.serializers.analytics.country import CountryClicksSerializer
 from shortener.serializers.analytics.day import DayClicksSerializer
 from shortener.serializers.analytics.referrer import ReferrerClicksSerializer
 from shortener.services.analytics import url_analytics
+from shortener.utils.messages import ANALYTICS_MESSAGE
+from url_shortener.fields import MessageField
 
 
 class AnalyticsSerializer(
@@ -15,6 +17,7 @@ class AnalyticsSerializer(
 ):  # pylint: disable=abstract-method
     """Clicks of one URL: total, per day (oldest first), per country, top referrers."""
 
+    message = MessageField(ANALYTICS_MESSAGE)
     short_code = serializers.CharField()
     click_count = serializers.IntegerField()
     clicks_per_day = DayClicksSerializer(many=True)

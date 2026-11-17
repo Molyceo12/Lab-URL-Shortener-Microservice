@@ -6,6 +6,8 @@ from django.db import transaction
 from rest_framework import serializers
 
 from accounts.models import User
+from accounts.utils.messages import UPGRADE_MESSAGE
+from url_shortener.fields import MessageField
 
 
 class UpgradeSerializer(serializers.ModelSerializer[User]):
@@ -13,12 +15,13 @@ class UpgradeSerializer(serializers.ModelSerializer[User]):
 
     payment_id = serializers.CharField(max_length=100, write_only=True)
     plan = serializers.ChoiceField(choices=[User.Tier.PREMIUM], write_only=True)
+    message = MessageField(UPGRADE_MESSAGE)
 
     class Meta:
         """The client sends ``payment_id`` and ``plan``, and gets the new ``tier``."""
 
         model = User
-        fields = ["payment_id", "plan", "tier"]
+        fields = ["message", "payment_id", "plan", "tier"]
         read_only_fields = ["tier"]
 
     def update(self, instance: User, validated_data: dict[str, Any]) -> User:
