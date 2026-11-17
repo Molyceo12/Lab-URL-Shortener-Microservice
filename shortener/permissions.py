@@ -15,7 +15,7 @@ class IsOwnerOrReadOnly(BasePermission):
 
     def has_object_permission(self, request: Request, view: Any, obj: Any) -> bool:
         """GET / HEAD / OPTIONS pass; PUT / PATCH / DELETE need the owner."""
-        return request.method in SAFE_METHODS or obj.owner_id == request.user.pk
+        return request.method in SAFE_METHODS or obj.owner == request.user
 
 
 class IsOwner(BasePermission):
@@ -25,7 +25,7 @@ class IsOwner(BasePermission):
 
     def has_object_permission(self, request: Request, view: Any, obj: Any) -> bool:
         """The logged-in user owns ``obj``."""
-        return bool(obj.owner_id == request.user.pk)
+        return bool(obj.owner == request.user)
 
 
 class IsPremium(BasePermission):
