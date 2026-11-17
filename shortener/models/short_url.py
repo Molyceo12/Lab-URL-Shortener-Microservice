@@ -55,6 +55,7 @@ class ShortURL(models.Model):
                 condition=models.Q(is_active=True),
                 name="url_owner_active",
             ),
+            # B-tree, not BRIN: expiry dates don't grow in row order.
             models.Index(fields=["expires_at"]),
         ]
         constraints = [
