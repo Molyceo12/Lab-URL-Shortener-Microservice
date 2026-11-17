@@ -4,10 +4,13 @@ from typing import Any
 
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import IntegrityError, transaction
 from rest_framework import serializers
 from rest_framework.validators import UniqueValidator
 
 from accounts.models import User
+
+EMAIL_TAKEN = "A user with this email already exists."
 
 
 class RegisterSerializer(serializers.ModelSerializer[User]):
@@ -22,7 +25,7 @@ class RegisterSerializer(serializers.ModelSerializer[User]):
             UniqueValidator(
                 queryset=User.objects.all(),
                 lookup="iexact",
-                message="A user with this email already exists.",
+                message=EMAIL_TAKEN,
             )
         ]
     )
@@ -45,5 +48,17 @@ class RegisterSerializer(serializers.ModelSerializer[User]):
         return attrs
 
     def create(self, validated_data: dict[str, Any]) -> User:
-        """``create_user`` saves the password hashed, never as plain text."""
-        return User.objects.create_user(**validated_data)
+        """``create_user`` saves the password hashed, never as plain text.
+
+        Two sign-ups at the same moment can both pass the email check; the
+        database's unique rule then stops the second one.
+        """
+        try:
+            with transaction.atomic():
+                return User.objects.create_user(**validated_data)
+        except IntegrityError:
+            if User.objects.filter(email__iexact=validated_data["email"]).exists():
+                raise serializers.ValidationError({"email": [EMAIL_TAKEN]}) from None
+            raise serializers.ValidationError(
+                {"username": ["A user with that username already exists."]}
+            ) from None

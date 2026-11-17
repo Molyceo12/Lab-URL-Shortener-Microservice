@@ -76,12 +76,11 @@ class ShortURLSerializer(serializers.ModelSerializer[ShortURL]):
         return value
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        """Tier rules (alias, active limit); alias used by another URL → 409; so is
-        a long URL the owner has."""
+        """Alias tier rule; alias used by another URL → 409; so is a long URL the
+        owner has. The active limit runs at save time, under a lock."""
         user = self.context["request"].user
         alias = attrs.get("custom_alias")
         check_alias_allowed(user, self.instance, alias)
-        check_active_limit(user, self.instance, attrs.get("is_active"))
         check_alias_free(alias, self.instance, {**attrs, "owner": user})
         check_not_duplicate(self.instance, attrs.get("original_url"))
         return attrs
@@ -95,6 +94,11 @@ class ShortURLSerializer(serializers.ModelSerializer[ShortURL]):
         tags = validated_data.pop("tags", None)
         try:
             with transaction.atomic():
+                check_active_limit(
+                    self.context["request"].user,
+                    instance,
+                    validated_data.get("is_active"),
+                )
                 instance = super().update(instance, validated_data)
         except IntegrityError:
             # Another request took the alias (or long URL) after validate() ran.

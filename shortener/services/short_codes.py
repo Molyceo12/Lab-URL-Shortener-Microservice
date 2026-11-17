@@ -9,6 +9,7 @@ from sqids import Sqids
 
 from shortener.models import ShortURL, Tag
 from shortener.utils.messages import ALIAS_TAKEN
+from shortener.validations.tier import check_active_limit
 from url_shortener.exceptions import Conflict
 
 CODE_LENGTH = 7
@@ -29,6 +30,7 @@ def create_short_url(
     Its clicks then aren't split. A new alias replaces the old one, and a new
     row's code comes from its ID, so codes never clash.
     """
+    check_active_limit(owner, None, details.get("is_active"))
     try:
         with transaction.atomic():
             url = ShortURL.objects.create(

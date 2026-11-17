@@ -4,8 +4,10 @@ from typing import Any
 
 import pytest
 from django.test import Client
+from rest_framework.exceptions import ValidationError
 
 from accounts.models import User
+from accounts.serializers import RegisterSerializer
 from tests.helpers import make_url
 from url_shortener.throttles import ScopedMinutesThrottle
 
@@ -164,3 +166,20 @@ def test_bad_tokens_get_401(client: Client) -> None:
     assert _refresh(client, "not-a-token").status_code == 401
     response = client.get("/api/v1/urls/", HTTP_AUTHORIZATION="Bearer not-a-token")
     assert response.status_code == 401
+
+
+@pytest.mark.parametrize(
+    ("taken", "field"),
+    [({"email": "ANN@example.com"}, "email"), ({"username": "ann"}, "username")],
+)
+def test_register_taken_at_the_same_moment_is_400(
+    taken: dict[str, str], field: str
+) -> None:
+    """Another sign-up saved the same email (or username) after our check: 400."""
+    User.objects.create_user(
+        **{"email": "other@example.com", "username": "other", **taken}
+    )
+    data = {"email": "ann@example.com", "username": "ann", "password": PASSWORD}
+    with pytest.raises(ValidationError) as error:
+        RegisterSerializer().create(data)
+    assert field in error.value.detail

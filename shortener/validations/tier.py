@@ -16,10 +16,15 @@ def has_paid_tier(user: Any) -> bool:
 
 
 def check_active_limit(user: User, instance: Any, is_active: bool | None) -> None:
-    """A Free user who already has 10 active URLs can't make another one active."""
+    """A Free user who already has 10 active URLs can't make another one active.
+
+    Call it inside the save's transaction: the user's row stays locked until the
+    save ends, so two requests at the same moment can't both pass the count.
+    """
     was_active = instance.is_active if instance else False
     if not is_active or was_active or user.tier != User.Tier.FREE:
         return
+    User.objects.select_for_update().filter(pk=user.pk).first()
     active = ShortURL.objects.filter(owner=user).active_urls().count()
     if active >= FREE_ACTIVE_LIMIT:
         raise PermissionDenied(f"Free plan: at most {FREE_ACTIVE_LIMIT} active URLs.")
