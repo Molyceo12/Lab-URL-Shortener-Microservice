@@ -99,3 +99,18 @@ def test_locate_gives_nothing_without_the_geoip_file(settings: Any) -> None:
     """No GEOIP_PATH set: no lookup, no error."""
     settings.GEOIP_PATH = ""
     assert locate("41.186.1.2") == (None, None)
+
+
+@pytest.mark.django_db
+def test_click_is_logged_with_its_place(
+    client: Client, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Each click writes one log line with the code, country and city."""
+    _url()
+    monkeypatch.setattr(
+        "shortener.services.clicks.locate", lambda ip: ("Rwanda", "Kigali")
+    )
+    with caplog.at_level("INFO", logger="shortener.services.clicks"):
+        client.get("/abc1234/")
+    assert "Click on abc1234" in caplog.text
+    assert "country=Rwanda city=Kigali" in caplog.text
