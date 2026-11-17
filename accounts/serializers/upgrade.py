@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from django.db import transaction
 from rest_framework import serializers
 
 from accounts.models import User
@@ -20,14 +21,16 @@ class UpgradeSerializer(serializers.ModelSerializer[User]):
         fields = ["payment_id", "plan", "tier"]
         read_only_fields = ["tier"]
 
-    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        """Only Free users can upgrade; Admin would lose its tier."""
-        if self.instance is not None and self.instance.tier != User.Tier.FREE:
-            raise serializers.ValidationError("Only Free users can upgrade.")
-        return attrs
-
     def update(self, instance: User, validated_data: dict[str, Any]) -> User:
-        """``save()`` also sets ``is_premium``."""
-        instance.tier = validated_data["plan"]
-        instance.save()
-        return instance
+        """Only Free users can upgrade; Admin would lose its tier.
+
+        The user's row is locked while it is checked and saved, so two upgrades at
+        the same moment can't both pass. ``save()`` also sets ``is_premium``.
+        """
+        with transaction.atomic():
+            user = User.objects.select_for_update().get(pk=instance.pk)
+            if user.tier != User.Tier.FREE:
+                raise serializers.ValidationError("Only Free users can upgrade.")
+            user.tier = validated_data["plan"]
+            user.save()
+        return user

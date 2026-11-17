@@ -4,8 +4,10 @@ from typing import Any
 
 import pytest
 from django.test import Client
+from rest_framework.exceptions import ValidationError
 
 from accounts.models import User
+from accounts.serializers import UpgradeSerializer
 
 pytestmark = pytest.mark.django_db
 
@@ -57,3 +59,11 @@ def test_only_the_premium_plan_can_be_bought(auth_client: Client, plan: str) -> 
 def test_upgrade_needs_a_token(client: Client) -> None:
     """Anonymous → ``401``."""
     assert _upgrade(client).status_code == 401
+
+
+def test_second_upgrade_at_the_same_moment_is_refused(me: User) -> None:
+    """The first upgrade saved Premium after the second read Free: 400."""
+    stale = User.objects.get(pk=me.pk)
+    User.objects.filter(pk=me.pk).update(tier=User.Tier.PREMIUM)
+    with pytest.raises(ValidationError):
+        UpgradeSerializer().update(stale, {"plan": User.Tier.PREMIUM})
