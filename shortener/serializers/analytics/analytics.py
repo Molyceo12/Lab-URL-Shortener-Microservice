@@ -4,25 +4,9 @@ from typing import Any
 
 from rest_framework import serializers
 
+from shortener.serializers.analytics.country import CountryClicksSerializer
+from shortener.serializers.analytics.day import DayClicksSerializer
 from shortener.services.analytics import url_analytics
-
-
-class CountryClicksSerializer(
-    serializers.Serializer[Any]
-):  # pylint: disable=abstract-method
-    """One country and its number of clicks (empty country: unknown)."""
-
-    country = serializers.CharField()
-    total = serializers.IntegerField()
-
-
-class DayClicksSerializer(
-    serializers.Serializer[Any]
-):  # pylint: disable=abstract-method
-    """One day and its number of clicks."""
-
-    day = serializers.DateField()
-    total = serializers.IntegerField()
 
 
 class AnalyticsSerializer(
