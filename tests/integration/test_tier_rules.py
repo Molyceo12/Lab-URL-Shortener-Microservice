@@ -44,7 +44,8 @@ def test_switched_off_and_expired_urls_do_not_count(client: Client) -> None:
     make_url("off1111", is_active=False)
     expire(make_url("old1111", expires_at=timezone.now() + timedelta(seconds=1)))
     assert _post(client).status_code == 201
-    assert _post(client, is_active=False).status_code == 201
+    off = _post(client, original_url="https://example.org/", is_active=False)
+    assert off.status_code == 201
 
 
 def test_free_user_cannot_reactivate_at_the_limit(client: Client) -> None:

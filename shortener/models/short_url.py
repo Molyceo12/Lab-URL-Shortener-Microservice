@@ -34,6 +34,8 @@ class ShortURL(models.Model):
     description = models.CharField(max_length=500, null=True, blank=True)  # noqa: DJ001
     favicon = models.CharField(max_length=2048, null=True, blank=True)  # noqa: DJ001
     click_count = models.PositiveIntegerField(default=0)
+    # Not a column: create_short_url sets it when the owner already had the URL.
+    resubmitted = False
     tags = models.ManyToManyField(Tag, blank=True, related_name="short_urls")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

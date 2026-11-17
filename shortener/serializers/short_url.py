@@ -50,7 +50,6 @@ class ShortURLSerializer(serializers.ModelSerializer[ShortURL]):
             "updated_at",
         ]
         read_only_fields = ["short_code", "click_count", "created_at", "updated_at"]
-        extra_kwargs = {"is_active": {"default": True}}
 
         validators: list[Any] = []
 

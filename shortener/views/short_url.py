@@ -18,7 +18,7 @@ from shortener.serializers import (
     ShortURLSerializer,
 )
 from shortener.utils.messages import SHORT_URL_MESSAGES
-from shortener.utils.mixins import ActionMixin, CodeOrAliasMixin
+from shortener.utils.mixins import ActionMixin, CodeOrAliasMixin, ResubmitMixin
 from shortener.utils.parameters import CODE_OR_ALIAS
 from shortener.utils.serializer_classes import SHORT_URL_SERIALIZERS
 from url_shortener.exceptions import ErrorSerializer
@@ -40,6 +40,7 @@ UPDATED = {200: ShortURLDetailSerializer, 409: ErrorSerializer, **DETAIL_ERRORS}
     create=extend_schema(
         responses={
             201: ShortURLCreatedSerializer,
+            200: ShortURLCreatedSerializer,
             403: ErrorSerializer,
             409: ErrorSerializer,
             **ERRORS,
@@ -62,7 +63,10 @@ UPDATED = {200: ShortURLDetailSerializer, 409: ErrorSerializer, **DETAIL_ERRORS}
     ),
 )
 class ShortURLViewSet(
-    CodeOrAliasMixin, ActionMixin, viewsets.ModelViewSet  # type: ignore[type-arg]
+    ResubmitMixin,
+    CodeOrAliasMixin,
+    ActionMixin,
+    viewsets.ModelViewSet,  # type: ignore[type-arg]
 ):  # pylint: disable=too-many-ancestors
     """List your URLs (20 per page) and create one; show any URL by code or alias,
     change or delete only your own."""

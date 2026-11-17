@@ -157,9 +157,24 @@ def test_known_url_returns_the_same_row(
     """Same code, still one row, even inactive; a new alias replaces the old."""
     _url(**saved)
     response = _post(client, **sent)
-    assert response.status_code == 201
+    assert response.status_code == 200
+    assert response.json()["message"] == (
+        "You already had this URL; its details were updated."
+    )
     assert response.json()["detail"]["short_code"] == "abc1234"
     assert ShortURL.objects.get().custom_alias == alias
+
+
+def test_resubmit_saves_the_details_sent(client: Client) -> None:
+    """New title, expiry and tags are saved; is_active not sent stays as it was."""
+    _url(title="Old", is_active=False)
+    expiry = (timezone.now() + timedelta(days=3)).isoformat()
+    response = _post(client, title="New", expires_at=expiry, tags=["docs"])
+    assert response.status_code == 200
+    url = ShortURL.objects.get()
+    assert (url.title, url.is_active) == ("New", False)
+    assert url.expires_at is not None
+    assert [tag.name for tag in url.tags.all()] == ["docs"]
 
 
 def test_rule_is_per_owner_and_the_database_enforces_it(client: Client) -> None:

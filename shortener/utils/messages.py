@@ -8,6 +8,7 @@ SHORT_URL_MESSAGES = {
     "retrieve": "Short URL loaded.",
     "update": "Short URL updated.",
     "partial_update": "Short URL updated.",
+    "resubmitted": "You already had this URL; its details were updated.",
 }
 
 ANALYTICS_MESSAGES = {"GET": "Analytics loaded."}
