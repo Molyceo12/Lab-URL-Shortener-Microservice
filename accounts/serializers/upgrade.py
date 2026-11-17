@@ -25,7 +25,7 @@ class UpgradeSerializer(serializers.ModelSerializer[User]):
         """Only Free users can upgrade; Admin would lose its tier.
 
         The user's row is locked while it is checked and saved, so two upgrades at
-        the same moment can't both pass. ``save()`` also sets ``is_premium``.
+        the same moment can't both pass. The database sets ``is_premium``.
         """
         with transaction.atomic():
             user = User.objects.select_for_update().get(pk=instance.pk)
