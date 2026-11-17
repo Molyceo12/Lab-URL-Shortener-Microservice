@@ -1,4 +1,6 @@
-"""Success messages of the shortener views; short URL ones by viewset action."""
+"""Messages of the shortener views; short URL ones by viewset action."""
+
+ALIAS_TAKEN = "This alias is already taken. Please choose another one."
 
 SHORT_URL_MESSAGES = {
     "list": "Short URLs loaded.",

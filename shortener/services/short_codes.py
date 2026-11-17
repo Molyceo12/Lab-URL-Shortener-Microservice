@@ -8,6 +8,8 @@ from django.db import IntegrityError, transaction
 from sqids import Sqids
 
 from shortener.models import ShortURL, Tag
+from shortener.utils.messages import ALIAS_TAKEN
+from url_shortener.exceptions import Conflict
 
 CODE_LENGTH = 7
 _SQIDS = Sqids(alphabet=string.ascii_letters + string.digits, min_length=CODE_LENGTH)
@@ -33,10 +35,20 @@ def create_short_url(
                 original_url=original_url, owner=owner, **details
             )
     except IntegrityError:
-        url = ShortURL.objects.get(owner=owner, original_url=original_url)
+        own: ShortURL | None = ShortURL.objects.filter(
+            owner=owner, original_url=original_url
+        ).first()
+        # Not the owner's long URL, so the clash was the alias another request took.
+        if own is None:
+            raise Conflict(ALIAS_TAKEN) from None
+        url = own
         if details.get("custom_alias"):
             url.custom_alias = details["custom_alias"]
-            url.save(update_fields=["custom_alias", "updated_at"])
+            try:
+                with transaction.atomic():
+                    url.save(update_fields=["custom_alias", "updated_at"])
+            except IntegrityError:
+                raise Conflict(ALIAS_TAKEN) from None
         return url
     url.short_code = code_for(url.pk)
     url.save(update_fields=["short_code"])

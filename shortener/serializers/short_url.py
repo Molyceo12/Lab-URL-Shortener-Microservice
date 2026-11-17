@@ -3,15 +3,18 @@
 from datetime import datetime
 from typing import Any
 
+from django.db import IntegrityError, transaction
 from rest_framework import serializers
 
 from shortener.models import ShortURL
 from shortener.serializers.fields import TagNamesField
 from shortener.services.short_codes import create_short_url, set_tags
+from shortener.utils.messages import ALIAS_TAKEN
 from shortener.validations.alias import check_alias_format, check_alias_free
 from shortener.validations.expiry import check_future
 from shortener.validations.tier import check_active_limit, check_alias_allowed
 from shortener.validations.url import check_not_duplicate, check_public_url
+from url_shortener.exceptions import Conflict
 
 
 class ShortURLSerializer(serializers.ModelSerializer[ShortURL]):
@@ -90,7 +93,13 @@ class ShortURLSerializer(serializers.ModelSerializer[ShortURL]):
     def update(self, instance: ShortURL, validated_data: dict[str, Any]) -> ShortURL:
         """Save the fields, then the tags (names, not ``Tag`` objects)."""
         tags = validated_data.pop("tags", None)
-        instance = super().update(instance, validated_data)
+        try:
+            with transaction.atomic():
+                instance = super().update(instance, validated_data)
+        except IntegrityError:
+            # Another request took the alias (or long URL) after validate() ran.
+            check_not_duplicate(instance, validated_data.get("original_url"))
+            raise Conflict(ALIAS_TAKEN) from None
         if tags is not None:
             set_tags(instance, tags)
         return instance

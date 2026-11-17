@@ -12,6 +12,7 @@ from rest_framework_simplejwt.tokens import AccessToken
 
 from accounts.models import User
 from shortener.models import Click, ShortURL, Tag
+from shortener.utils.messages import ALIAS_TAKEN
 from tests.helpers import expire, owner
 
 pytestmark = pytest.mark.django_db
@@ -113,7 +114,28 @@ def test_taken_alias_returns_409(client: Client, method: str) -> None:
         _url()
         response = _send(client, "patch", {"custom_alias": "docs"})
     assert response.status_code == 409
-    assert response.json()["message"] == "This alias is already taken."
+    assert response.json()["message"] == ALIAS_TAKEN
+
+
+@pytest.mark.parametrize("case", ["new", "own", "patch"])
+def test_alias_taken_at_the_same_moment_returns_409(
+    client: Client, monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    """Another request takes the alias after our check: 409, not a crash."""
+    monkeypatch.setattr(
+        "shortener.serializers.short_url.check_alias_free", lambda *args: None
+    )
+    _url("bbb2222", custom_alias="docs")
+    if case == "new":
+        response = _post(client, custom_alias="docs")
+    elif case == "own":
+        _url()
+        response = _post(client, custom_alias="docs")
+    else:
+        _url()
+        response = _send(client, "patch", {"custom_alias": "docs"})
+    assert response.status_code == 409
+    assert response.json()["message"] == ALIAS_TAKEN
 
 
 # --- one short URL per owner and long URL -------------------------------
