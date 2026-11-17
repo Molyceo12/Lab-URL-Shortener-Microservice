@@ -1,4 +1,4 @@
-"""``POST /api/v1/account/upgrade/``: Free → Premium after a payment."""
+"""``POST /api/v1/account/upgrade/``: Free → Premium (with a payment) or back."""
 
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics
@@ -15,7 +15,7 @@ from url_shortener.exceptions import ErrorSerializer
     }
 )
 class UpgradeView(CurrentUserUpdateMixin, generics.UpdateAPIView):  # type: ignore[type-arg]
-    """Upgrade the logged-in Free user to Premium with a ``payment_id``."""
+    """Move the logged-in user to the ``plan`` sent: Premium or Free."""
 
     serializer_class = UpgradeSerializer
     http_method_names = ["post"]
