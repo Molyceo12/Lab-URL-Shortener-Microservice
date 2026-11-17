@@ -47,7 +47,14 @@ class ShortURL(models.Model):
 
         ordering = ["-created_at"]
         indexes = [
-            models.Index(fields=["created_at"]),
+            # The list: one owner's URLs, newest first.
+            models.Index(fields=["owner", "-created_at"], name="url_owner_newest"),
+            # The Free limit counts one owner's active URLs; inactive rows stay out.
+            models.Index(
+                fields=["owner"],
+                condition=models.Q(is_active=True),
+                name="url_owner_active",
+            ),
             models.Index(fields=["expires_at"]),
         ]
         constraints = [
