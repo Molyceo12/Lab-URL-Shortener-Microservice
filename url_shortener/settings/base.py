@@ -151,14 +151,22 @@ REST_FRAMEWORK = {
     # Lists come in pages: {"count", "next", "previous", "results"}.
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,
-    # Only views with a throttle_scope are limited, per IP. Counts live in local
-    # memory, so each Gunicorn worker keeps its own.
+    # Only views with a throttle_scope are limited, per IP; counts are in CACHES.
     "DEFAULT_THROTTLE_CLASSES": ["url_shortener.throttles.ScopedMinutesThrottle"],
     "DEFAULT_THROTTLE_RATES": {
         "login": "5/min",
         "register": "5/3min",
     },
 }
+# Rate limit counters live in a database table, so every Gunicorn worker shares
+# one count (in-memory caches gave each worker its own). Made by createcachetable.
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": "django_cache",
+    }
+}
+
 # A short access token limits the harm of a stolen one; the refresh token gets a new
 # access token without logging in again.
 SIMPLE_JWT = {

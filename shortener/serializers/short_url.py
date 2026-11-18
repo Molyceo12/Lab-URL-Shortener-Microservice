@@ -3,18 +3,16 @@
 from datetime import datetime
 from typing import Any
 
-from django.db import IntegrityError, transaction
 from rest_framework import serializers
 
 from shortener.models import ShortURL
 from shortener.serializers.fields import TagNamesField
-from shortener.services.short_codes import create_short_url, set_tags
-from shortener.utils.messages import ALIAS_TAKEN, SHORT_URL_MESSAGES
+from shortener.services.short_codes import create_short_url, update_short_url
+from shortener.utils.messages import SHORT_URL_MESSAGES
 from shortener.validations.alias import check_alias_format, check_alias_free
 from shortener.validations.expiry import check_future
-from shortener.validations.tier import check_active_limit, check_alias_allowed
+from shortener.validations.tier import check_alias_allowed
 from shortener.validations.url import check_not_duplicate, check_public_url
-from url_shortener.exceptions import Conflict
 
 
 class ShortURLSerializer(serializers.ModelSerializer[ShortURL]):
@@ -22,8 +20,13 @@ class ShortURLSerializer(serializers.ModelSerializer[ShortURL]):
 
     message = serializers.SerializerMethodField()
     short_url = serializers.SerializerMethodField()
+    # Blank is allowed: Swagger and forms send "" for "no alias".
     custom_alias = serializers.RegexField(
-        r"^[A-Za-z0-9-]+$", max_length=50, required=False, allow_null=True
+        r"^[A-Za-z0-9-]+$",
+        max_length=50,
+        required=False,
+        allow_null=True,
+        allow_blank=True,
     )
     tags = TagNamesField(required=False)
     # The logged-in user; the client never sends it.
@@ -81,7 +84,9 @@ class ShortURLSerializer(serializers.ModelSerializer[ShortURL]):
         return value
 
     def validate_custom_alias(self, value: str | None) -> str | None:
-        """Not reserved, not code-length (see ``validations/alias.py``)."""
+        """``""`` means no alias; else not reserved, not code-length."""
+        if not value:
+            return None
         check_alias_format(value)
         return value
 
@@ -105,20 +110,7 @@ class ShortURLSerializer(serializers.ModelSerializer[ShortURL]):
         return create_short_url(owner=self.context["request"].user, **validated_data)
 
     def update(self, instance: ShortURL, validated_data: dict[str, Any]) -> ShortURL:
-        """Save the fields, then the tags (names, not ``Tag`` objects)."""
-        tags = validated_data.pop("tags", None)
-        try:
-            with transaction.atomic():
-                check_active_limit(
-                    self.context["request"].user,
-                    instance,
-                    validated_data.get("is_active"),
-                )
-                instance = super().update(instance, validated_data)
-        except IntegrityError:
-            # Another request took the alias (or long URL) after validate() ran.
-            check_not_duplicate(instance, validated_data.get("original_url"))
-            raise Conflict(ALIAS_TAKEN) from None
-        if tags is not None:
-            set_tags(instance, tags)
-        return instance
+        """Save the changes (see ``services/short_codes/update.py``)."""
+        return update_short_url(
+            instance, user=self.context["request"].user, **validated_data
+        )

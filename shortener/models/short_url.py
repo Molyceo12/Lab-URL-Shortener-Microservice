@@ -17,8 +17,7 @@ class ShortURL(models.Model):
     """A long URL saved under a unique short code."""
 
     original_url = models.URLField(max_length=2048)
-    # unique=True also gives the column an index, so lookups by code are fast.
-    # NULL only between the insert and the ID code that follows it.
+    # NULL only between the insert and its ID-based code; unique also indexes it.
     short_code = models.CharField(  # noqa: DJ001
         max_length=SHORT_CODE_MAX_LENGTH, unique=True, null=True
     )
@@ -55,6 +54,7 @@ class ShortURL(models.Model):
                 condition=models.Q(is_active=True),
                 name="url_owner_active",
             ),
+            # B-tree, not BRIN: expiry dates don't grow in row order.
             models.Index(fields=["expires_at"]),
         ]
         constraints = [

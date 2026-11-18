@@ -2,11 +2,12 @@
 
 from typing import Any
 
-from django.db import transaction
 from rest_framework import serializers
 
 from accounts.models import User
+from accounts.services.plan import change_plan
 from accounts.utils.messages import DOWNGRADE_MESSAGE, UPGRADE_MESSAGE
+from accounts.validations.plan import check_payment
 
 
 class UpgradeSerializer(serializers.ModelSerializer[User]):
@@ -30,29 +31,10 @@ class UpgradeSerializer(serializers.ModelSerializer[User]):
         return UPGRADE_MESSAGE if user.tier == User.Tier.PREMIUM else DOWNGRADE_MESSAGE
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        """Paying for Premium needs a payment; going back to Free doesn't."""
-        if attrs["plan"] == User.Tier.PREMIUM and not attrs.get("payment_id"):
-            raise serializers.ValidationError(
-                {"payment_id": ["Needed to upgrade to Premium."]}
-            )
+        """Premium needs a payment (see ``validations/plan.py``)."""
+        check_payment(attrs)
         return attrs
 
     def update(self, instance: User, validated_data: dict[str, Any]) -> User:
-        """Free ↔ Premium. Admin's tier isn't changed here; the same plan → 400.
-
-        The user's row is locked while it is checked and saved, so two changes at
-        the same moment can't both pass. The database sets ``is_premium``.
-        """
-        plan = validated_data["plan"]
-        with transaction.atomic():
-            user = User.objects.select_for_update().get(pk=instance.pk)
-            if user.tier == User.Tier.ADMIN:
-                raise serializers.ValidationError(
-                    {"tier": ["The Admin tier can't change plan here."]}
-                )
-            if user.tier == plan:
-                already = f"You are already on the {user.get_tier_display()} plan."
-                raise serializers.ValidationError({"plan": [already]})
-            user.tier = plan
-            user.save()
-        return user
+        """Move to the plan (see ``services/plan.py``)."""
+        return change_plan(instance, validated_data["plan"])

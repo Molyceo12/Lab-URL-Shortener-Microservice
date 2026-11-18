@@ -116,3 +116,10 @@ def test_url_is_saved_without_spaces(client: Client) -> None:
     """Spaces around the URL are trimmed before saving."""
     response = _post(client, original_url="  https://example.com/page  ")
     assert response.json()["original_url"] == "https://example.com/page"
+
+
+def test_free_user_can_send_an_empty_alias(client: Client) -> None:
+    """``"custom_alias": ""`` (as Swagger sends) means no alias: 201, not 400/403."""
+    response = _post(client, custom_alias="")
+    assert response.status_code == 201
+    assert response.json()["custom_alias"] is None
