@@ -20,8 +20,13 @@ class ShortURLSerializer(serializers.ModelSerializer[ShortURL]):
 
     message = serializers.SerializerMethodField()
     short_url = serializers.SerializerMethodField()
+    # Blank is allowed: Swagger and forms send "" for "no alias".
     custom_alias = serializers.RegexField(
-        r"^[A-Za-z0-9-]+$", max_length=50, required=False, allow_null=True
+        r"^[A-Za-z0-9-]+$",
+        max_length=50,
+        required=False,
+        allow_null=True,
+        allow_blank=True,
     )
     tags = TagNamesField(required=False)
     # The logged-in user; the client never sends it.
@@ -79,7 +84,9 @@ class ShortURLSerializer(serializers.ModelSerializer[ShortURL]):
         return value
 
     def validate_custom_alias(self, value: str | None) -> str | None:
-        """Not reserved, not code-length (see ``validations/alias.py``)."""
+        """``""`` means no alias; else not reserved, not code-length."""
+        if not value:
+            return None
         check_alias_format(value)
         return value
 
