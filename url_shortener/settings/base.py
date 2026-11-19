@@ -5,11 +5,13 @@ file (see ``.env.example``), never from the code.
 """
 
 import os
+from datetime import timedelta
 from pathlib import Path
 
 import decouple
 import dj_database_url
 from decouple import Csv
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
@@ -24,6 +26,9 @@ config = (
 
 # No default: the app must not start with a guessable key.
 SECRET_KEY: str = config("SECRET_KEY")
+# It signs the JWTs (HS256); a short key can be brute-forced, then tokens can be faked.
+if len(SECRET_KEY) < 32:
+    raise ImproperlyConfigured("SECRET_KEY must be at least 32 characters.")
 DEBUG = False
 ALLOWED_HOSTS: list[str] = config("ALLOWED_HOSTS", default="localhost", cast=Csv())
 
@@ -82,6 +87,9 @@ DATABASES = {
 # Our own user (accounts/models/user.py): email login, tier.
 AUTH_USER_MODEL = "accounts.User"
 
+# Folder with MaxMind's GeoLite2-City.mmdb; empty means clicks get no country/city.
+GEOIP_PATH: str = config("GEOIP_PATH", default="")
+
 # Password of the seed_dev user; empty means that user can't log in.
 SEED_USER_PASSWORD: str = config("SEED_USER_PASSWORD", default="")
 
@@ -132,12 +140,38 @@ LOGGING = {
 # drf-spectacular builds the OpenAPI schema shown at /api/docs/.
 REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
-    # JSON only, every response as {"status_code", "message", "detail"}.
-    "DEFAULT_RENDERER_CLASSES": ["url_shortener.renderers.EnvelopeJSONRenderer"],
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework_simplejwt.authentication.JWTAuthentication"
+    ],
+    # Every API needs a token; open views say permission_classes = [AllowAny].
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    # JSON only (no browsable HTML pages).
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "EXCEPTION_HANDLER": "url_shortener.exceptions.json_exception_handler",
     # Lists come in pages: {"count", "next", "previous", "results"}.
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,
+    # Only views with a throttle_scope are limited, per IP; counts are in CACHES.
+    "DEFAULT_THROTTLE_CLASSES": ["url_shortener.throttles.ScopedMinutesThrottle"],
+    "DEFAULT_THROTTLE_RATES": {
+        "login": "5/min",
+        "register": "5/3min",
+    },
+}
+# Rate limit counters live in a database table, so every Gunicorn worker shares
+# one count (in-memory caches gave each worker its own). Made by createcachetable.
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": "django_cache",
+    }
+}
+
+# A short access token limits the harm of a stolen one; the refresh token gets a new
+# access token without logging in again.
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
 }
 SPECTACULAR_SETTINGS = {
     "TITLE": "URL Shortener API",

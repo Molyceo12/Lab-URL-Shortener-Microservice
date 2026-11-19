@@ -57,8 +57,11 @@ def test_settings_read_the_named_env_file(
 ) -> None:
     """``ENV_FILE`` makes the settings read that file instead of ``.env``."""
     env_file = tmp_path / ".env.test"
-    env_file.write_text("SECRET_KEY=from-the-named-file\n", encoding="utf-8")
+    env_file.write_text(
+        "SECRET_KEY=from-the-named-file-and-long-enough-for-the-check\n",
+        encoding="utf-8",
+    )
     monkeypatch.delenv("SECRET_KEY", raising=False)
     monkeypatch.setenv("ENV_FILE", str(env_file))
     importlib.reload(reload_base)
-    assert reload_base.SECRET_KEY == "from-the-named-file"
+    assert reload_base.SECRET_KEY == "from-the-named-file-and-long-enough-for-the-check"

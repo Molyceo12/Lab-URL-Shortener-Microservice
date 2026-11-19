@@ -7,6 +7,7 @@ from rest_framework import serializers
 
 from shortener.models import ShortURL
 from shortener.services.short_codes import CODE_LENGTH
+from shortener.utils.messages import ALIAS_TAKEN
 from url_shortener.exceptions import Conflict
 
 # Routes that live at the top level, so an alias can't take their place.
@@ -46,4 +47,4 @@ def check_alias_free(alias: str | None, instance: Any, attrs: dict[str, Any]) ->
     if own is not None:
         taken = taken.exclude(pk=own.pk)
     if taken.exists():
-        raise Conflict("This alias is already taken.")
+        raise Conflict(ALIAS_TAKEN)

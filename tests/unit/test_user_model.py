@@ -23,12 +23,22 @@ def test_email_is_saved_lowercase_and_unique() -> None:
 
 @pytest.mark.django_db
 def test_is_premium_follows_the_tier() -> None:
-    """``premium`` turns ``is_premium`` on, ``free`` off; ``admin`` gives no rights."""
+    """``premium`` turns ``is_premium`` on, ``free`` off, even in a bulk update that
+    skips ``save()``; ``admin`` gives no rights."""
     user = _user(tier=User.Tier.PREMIUM)
+    user.refresh_from_db()
     assert user.is_premium is True
-    user.tier = User.Tier.FREE
-    user.save()
+    User.objects.filter(pk=user.pk).update(tier=User.Tier.FREE)
+    user.refresh_from_db()
     assert user.is_premium is False
     # tier=admin is a business tier: no admin rights, not premium.
     admin = _user("boss@example.com", tier=User.Tier.ADMIN)
     assert (admin.is_staff, admin.is_superuser, admin.is_premium) == (False,) * 3
+
+
+@pytest.mark.django_db
+def test_email_is_unique_in_any_case_without_save() -> None:
+    """The database refuses ``ANA@example.com`` when ``ana@example.com`` exists."""
+    _user()
+    with pytest.raises(IntegrityError):
+        User.objects.bulk_create([User(email="ANA@example.com", username="ana2")])

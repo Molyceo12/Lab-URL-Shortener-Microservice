@@ -1,9 +1,8 @@
-"""Querysets for one user's URL list (``?owner=``, ``?status=``, ``?ordering=``)
-and for one URL."""
+"""Querysets for your URL list (``?status=``, ``?ordering=``, ``?tag=``) and for
+one URL."""
 
 from typing import Any
 
-from django.db.models import Count
 from rest_framework.exceptions import ValidationError
 from rest_framework.filters import BaseFilterBackend
 from rest_framework.request import Request
@@ -17,15 +16,15 @@ class ShortURLFilter(BaseFilterBackend):
     """Owners and tags load in two queries (no N+1)"""
 
     def filter_queryset(self, request: Request, queryset: Any, view: Any) -> Any:
-        """Apply ``?owner=``, ``?status=`` and ``?ordering=``; a bad value → 400."""
+        """Only your URLs; ``?status=``, ``?ordering=``, ``?tag=``; bad value → 400."""
         queryset = queryset.select_related("owner").prefetch_related("tags")
         if view.action != "list":
-            return queryset.annotate(total_clicks=Count("clicks"))
+            return queryset
         params = request.query_params
-        owner = params.get("owner", "")
-        if not owner.isdigit():
-            raise ValidationError({"owner": ["Give the user id, e.g. ?owner=1."]})
-        queryset = queryset.filter(owner_id=int(owner))
+        queryset = queryset.filter(owner_id=request.user.pk)
+        tag = params.get("tag")
+        if tag:
+            queryset = queryset.filter(tags__name=tag.strip().lower())
         status = params.get("status")
         if status is not None:
             if status not in STATUS_QUERIES:

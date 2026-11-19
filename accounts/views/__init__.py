@@ -1,5 +1,6 @@
-"""Views for registering and logging in."""
+"""API views for accounts and login."""
 
-from accounts.views.auth import LoginView, RegisterView
+from accounts.views.auth import LoginView, RefreshView, RegisterView
+from accounts.views.upgrade import UpgradeView
 
-__all__ = ["LoginView", "RegisterView"]
+__all__ = ["LoginView", "RefreshView", "RegisterView", "UpgradeView"]

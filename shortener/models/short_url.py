@@ -17,8 +17,7 @@ class ShortURL(models.Model):
     """A long URL saved under a unique short code."""
 
     original_url = models.URLField(max_length=2048)
-    # unique=True also gives the column an index, so lookups by code are fast.
-    # NULL only between the insert and the ID code that follows it.
+    # NULL only between the insert and its ID-based code; unique also indexes it.
     short_code = models.CharField(  # noqa: DJ001
         max_length=SHORT_CODE_MAX_LENGTH, unique=True, null=True
     )
@@ -34,6 +33,8 @@ class ShortURL(models.Model):
     description = models.CharField(max_length=500, null=True, blank=True)  # noqa: DJ001
     favicon = models.CharField(max_length=2048, null=True, blank=True)  # noqa: DJ001
     click_count = models.PositiveIntegerField(default=0)
+    # Not a column: create_short_url sets it when the owner already had the URL.
+    resubmitted = False
     tags = models.ManyToManyField(Tag, blank=True, related_name="short_urls")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -45,7 +46,15 @@ class ShortURL(models.Model):
 
         ordering = ["-created_at"]
         indexes = [
-            models.Index(fields=["created_at"]),
+            # The list: one owner's URLs, newest first.
+            models.Index(fields=["owner", "-created_at"], name="url_owner_newest"),
+            # The Free limit counts one owner's active URLs; inactive rows stay out.
+            models.Index(
+                fields=["owner"],
+                condition=models.Q(is_active=True),
+                name="url_owner_active",
+            ),
+            # B-tree, not BRIN: expiry dates don't grow in row order.
             models.Index(fields=["expires_at"]),
         ]
         constraints = [
