@@ -1,13 +1,13 @@
-"""Follow a short URL: Redis first, the database on a miss, then record the visit."""
+"""Follow a short URL: Redis first, the database on a miss; the click goes to Celery."""
 
-from django.db import IntegrityError
 from django.db.models import Q
 from rest_framework.exceptions import NotFound
 from rest_framework.request import Request
 
 from shortener.models import ShortURL
 from shortener.services.cache import CachedURL, get_cached, set_cached
-from shortener.services.clicks import record_click
+from shortener.services.clicks import click_details
+from shortener.tasks import track_click_task
 from url_shortener.exceptions import Gone
 
 
@@ -28,15 +28,11 @@ def _from_database(value: str) -> CachedURL:
 
 
 def follow(value: str, request: Request) -> str:
-    """The original URL for a code or alias; the visit is saved as a click.
+    """The original URL for a code or alias; the click is queued, not awaited.
 
     A cached URL is active and not expired: its key dies at ``expires_at`` and
     is deleted on every change.
     """
     url = get_cached(value) or _from_database(value)
-    try:
-        record_click(url["id"], request)
-    except IntegrityError:
-        # The owner deleted the URL between our lookup and the click's save.
-        raise NotFound("Short code not found.") from None
+    track_click_task.delay(url["id"], **click_details(request))
     return url["original_url"]

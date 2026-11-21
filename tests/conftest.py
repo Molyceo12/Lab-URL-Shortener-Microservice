@@ -13,6 +13,7 @@ from rest_framework_simplejwt.tokens import AccessToken
 
 from accounts.models import User
 from tests.helpers import get_me
+from url_shortener import celery_app
 from url_shortener.settings import base
 
 
@@ -24,6 +25,13 @@ def _no_log_file() -> None:
         if isinstance(handler, logging.FileHandler):
             root.removeHandler(handler)
             handler.close()
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _eager_celery() -> None:
+    """Tasks run inside ``.delay()``: no Redis broker or worker in tests."""
+    celery_app.conf.task_always_eager = True
+    celery_app.conf.task_eager_propagates = True
 
 
 @pytest.fixture(autouse=True)
