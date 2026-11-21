@@ -21,6 +21,6 @@ AUTHENTICATION = api_settings.DEFAULT_AUTHENTICATION_CLASSES
 class LogoutView(TokenViewBase):
     """Send your ``refresh`` token with your access token in the header."""
 
-    serializer_class = LogoutSerializer
-    authentication_classes = AUTHENTICATION  # type: ignore[assignment]
     permission_classes = [IsAuthenticated]  # type: ignore[assignment]
+    authentication_classes = AUTHENTICATION  # type: ignore[assignment]
+    serializer_class = LogoutSerializer
