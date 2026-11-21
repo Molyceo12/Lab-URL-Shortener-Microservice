@@ -5,7 +5,7 @@ from rest_framework import generics
 from rest_framework.permissions import IsAuthenticated
 
 from shortener.models import ShortURL
-from shortener.permissions import IsPremium
+from shortener.permissions import IsOwner, IsPremium
 from shortener.serializers import AnalyticsSerializer
 from shortener.utils.mixins import CodeOrAliasMixin
 from shortener.utils.parameters import CODE_OR_ALIAS
@@ -20,8 +20,8 @@ from url_shortener.exceptions import ErrorSerializer
     },
 )
 class AnalyticsView(CodeOrAliasMixin, generics.RetrieveAPIView):  # type: ignore[type-arg]
-    """Clicks per day and per country of a URL, by code or alias (Premium only)."""
+    """Clicks per day and per country of your URL, by code or alias (Premium only)."""
 
-    permission_classes = [IsAuthenticated, IsPremium]
+    permission_classes = [IsAuthenticated, IsPremium, IsOwner]
     serializer_class = AnalyticsSerializer
     queryset = ShortURL.objects.all()

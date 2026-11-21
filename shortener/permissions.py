@@ -18,6 +18,16 @@ class IsOwnerOrReadOnly(BasePermission):
         return request.method in SAFE_METHODS or obj.owner == request.user
 
 
+class IsOwner(BasePermission):
+    """Only the URL's owner, for reads too (analytics)."""
+
+    message = "You can only see analytics of your own short URLs."
+
+    def has_object_permission(self, request: Request, view: Any, obj: Any) -> bool:
+        """The URL belongs to the user who sent the token."""
+        return bool(obj.owner == request.user)
+
+
 class IsPremium(BasePermission):
     """Paid tiers only: Premium and Admin."""
 
