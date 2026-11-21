@@ -116,26 +116,38 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # Print logs (and server error tracebacks) to the console, also with DEBUG off,
 # so `docker compose logs web` shows them.
 # Also saved to logs/app.log: 5 MB per file, the last 3 files kept.
+# One JSON object per line, so Loki can filter by level, logger or extra fields.
 LOG_DIR = BASE_DIR / "logs"
 LOG_DIR.mkdir(exist_ok=True)
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
     "formatters": {
-        "plain": {"format": "{asctime} {levelname} {name}: {message}", "style": "{"}
+        "json": {
+            "()": "pythonjsonlogger.json.JsonFormatter",
+            "fmt": "{asctime}{levelname}{name}{message}",
+            "style": "{",
+        }
     },
     "handlers": {
-        "console": {"class": "logging.StreamHandler"},
+        "console": {"class": "logging.StreamHandler", "formatter": "json"},
+        # Gunicorn workers, the Celery worker and beat share this file. A plain
+        # RotatingFileHandler lets each rotate it alone and lose lines; this one
+        # locks the file so only one process rotates at a time.
         "file": {
-            "class": "logging.handlers.RotatingFileHandler",
+            "class": "concurrent_log_handler.ConcurrentRotatingFileHandler",
             "filename": LOG_DIR / "app.log",
             "maxBytes": 5 * 1024 * 1024,
             "backupCount": 3,
-            "formatter": "plain",
+            "formatter": "json",
             "encoding": "utf-8",
         },
     },
     "root": {"handlers": ["console", "file"], "level": "INFO"},
+    "loggers": {
+        # Django logs every 4xx as "Unauthorized: /path"; our own warnings say more.
+        "django.request": {"level": "ERROR"},
+    },
 }
 
 # drf-spectacular builds the OpenAPI schema shown at /api/docs/.
@@ -176,6 +188,8 @@ CELERY_BROKER_URL = config("CELERY_BROKER_URL", default="redis://localhost:6380/
 # task goes back to the queue for another worker.
 CELERY_TASK_ACKS_LATE = True
 CELERY_TIMEZONE = TIME_ZONE
+# Celery replaces the root logger's handlers by default; keep ours (JSON + app.log).
+CELERY_WORKER_HIJACK_ROOT_LOGGER = False
 CELERY_BEAT_SCHEDULE = {
     "archive-expired-urls": {
         "task": "shortener.tasks.archive_expired_urls",

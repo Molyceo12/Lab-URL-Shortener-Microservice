@@ -30,6 +30,10 @@ graph LR
     Worker -->|save click / archive| DB
 
     DB -->|JSON / 302| Client
+
+    Gunicorn -.->|JSON logs| Log[/logs/app.log/]
+    Worker -.-> Log
+    Log -.->|tail| Alloy(Alloy) -.-> Loki[(Loki<br/>7 days)] -.-> Grafana(Grafana<br/>3000)
 ```
 
 ### Services overview
@@ -40,7 +44,14 @@ graph LR
   - **Redirect** (`/<code or alias>/`): sends the visitor on (`302`) and queues the click.
   - **Swagger** (`/api/docs/`) and **Django admin** (`/admin/`).
   - **Messages**: every success body has a `message` field first (a serializer field; lists put it on the page); errors keep DRF's shape (`{"detail": ...}` or field errors).
-  - **Logs**: console and `logs/app.log`, kept in the `app_logs` volume.
+  - **Health** (`/health/`): `{"database": "ok", "redis": "ok"}` (200), or `503`
+    with the failed one as `"down"`. Public; Docker polls it to mark `web` healthy.
+  - **Logs**: one JSON object per line, to the console and `logs/app.log` (in the
+    `app_logs` volume). Web, worker and beat share the file safely
+    (`ConcurrentRotatingFileHandler`).
+  - **Security warnings**: every 401 (failed login, bad token), 403 and 429 logs a
+    WARNING with `status`, `method`, `path`, `ip`, `user`, `detail`; never the body.
+    Unhandled errors log an ERROR with the stack trace.
 - **PostgreSQL (`db`)**: stores users, short URLs, tags and clicks in the
   `postgres_data` volume; open it from your PC on port `5433` (e.g. pgAdmin).
 - **Redis (`redis`)**: the Django cache, on port `6380` from your PC.
@@ -61,19 +72,25 @@ graph LR
 - **Celery beat (`beat`)**: every night at 00:00 UTC queues `archive_expired_urls`,
   which switches off (`is_active=False`) expired URLs and clears their cache. Rows
   and clicks stay. Run only one beat, or tasks are queued twice.
+- **Logs (`alloy`, `loki`, `grafana`)**: Alloy tails `logs/app.log` and sends it to
+  Loki (kept 7 days), labelled by `level` and `logger`. Grafana on port `3000`
+  (user `admin`, password `GRAFANA_ADMIN_PASSWORD` from `.env`) has Loki ready:
+  Explore → `{level="WARNING"}` shows the security warnings.
 
 ## Setup
 
 ```bash
 git clone https://github.com/Molyceo12/AmaliTech_Python_Backend_Labs.git
 cd AmaliTech_Python_Backend_Labs/DJANGO/url-shortener-microservice
-cp .env.example .env              # SECRET_KEY, ALLOWED_HOSTS, POSTGRES_*
+cp .env.example .env              # SECRET_KEY, ALLOWED_HOSTS, POSTGRES_*, GRAFANA_ADMIN_PASSWORD
 ```
 
-With Docker (Gunicorn + PostgreSQL 16 + Redis 7 + Celery worker and beat):
+With Docker (Gunicorn + PostgreSQL 16 + Redis 7 + Celery worker and beat + Loki/Grafana):
 
 ```bash
 docker compose up --build -d       # start everything
+curl http://localhost:8000/health/ # {"database": "ok", "redis": "ok"}
+docker compose ps                  # web shows (healthy)
 docker compose exec redis redis-cli keys "*url:*"   # cached short URLs
 docker compose logs -f worker      # clicks being saved
 docker compose exec worker celery -A url_shortener call shortener.tasks.archive_expired_urls   # archive now
@@ -120,13 +137,16 @@ python -m poetry run python manage.py seed_dev          # 1 user, tags, 5 URLs, 
 
 Swagger UI: http://localhost:8000/api/docs/
 
-Logs go to the console and to `logs/app.log` (5 MB per file, last 3 kept;
-gitignored). In Docker the file lives in the `app_logs` volume:
+Logs are JSON lines on the console and in `logs/app.log` (5 MB per file, last 3
+kept; gitignored). In Docker the file lives in the `app_logs` volume:
 
 ```bash
 docker compose logs -f web                          # console logs
 docker compose exec web tail -f logs/app.log        # the log file
 ```
+
+Grafana: http://localhost:3000 → Explore → Loki → `{level="WARNING"}` or
+`{logger="shortener.tasks"}`.
 
 ## API endpoints
 
@@ -138,6 +158,7 @@ docker compose exec web tail -f logs/app.log        # the log file
 | `PUT` / `PATCH` | `/api/v1/urls/<short_code>/` | changes a URL |
 | `DELETE` | `/api/v1/urls/<short_code>/` | deletes a URL (204, no body) |
 | `GET` | `/<short_code or alias>/` | redirects to the original URL and records a click |
+| `GET` | `/health/` | database and Redis status (200 or 503) |
 | `GET` | `/api/docs/` | Swagger UI |
 | `GET` | `/api/schema/` | OpenAPI schema |
 
