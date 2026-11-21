@@ -1,0 +1,81 @@
+"""``GET /<short_code>/`` served from the cache, and cleared on every change."""
+
+from typing import Any
+
+import pytest
+from django.db import connection
+from django.test import Client
+from django.test.utils import CaptureQueriesContext
+
+from shortener.services.cache import get_cached
+from tests.helpers import make_url
+
+
+def _url_queries(client: Client, path: str) -> list[str]:
+    """Follow ``path``; the SQL that read the ``shortener_shorturl`` table."""
+    with CaptureQueriesContext(connection) as queries:
+        assert client.get(path).status_code == 302
+    return [
+        q["sql"]
+        for q in queries.captured_queries
+        if q["sql"].startswith("SELECT") and "shortener_shorturl" in q["sql"]
+    ]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("path", ["/abc1234/", "/docs/"])
+def test_first_visit_fills_the_cache_second_skips_the_database(
+    client: Client, path: str
+) -> None:
+    """Miss → one URL lookup, then cached; hit → no lookup, click still saved."""
+    url = make_url(custom_alias="docs")
+    assert len(_url_queries(client, path)) == 1
+    assert get_cached(path.strip("/")) == {
+        "id": url.pk,
+        "original_url": url.original_url,
+    }
+    assert not _url_queries(client, path)
+    url.refresh_from_db()
+    assert url.click_count == 2
+
+
+@pytest.mark.django_db
+def test_refused_codes_are_not_cached(client: Client) -> None:
+    """Unknown and switched off codes → 404 and no key."""
+    make_url(is_active=False)
+    assert client.get("/abc1234/").status_code == 404
+    assert client.get("/nope123/").status_code == 404
+    assert get_cached("abc1234") is None
+    assert get_cached("nope123") is None
+
+
+@pytest.mark.django_db
+def test_save_clears_code_alias_and_old_alias(
+    client: Client, django_capture_on_commit_callbacks: Any
+) -> None:
+    """New target and alias: old keys go; code → new target, old alias → 404."""
+    url = make_url(custom_alias="docs")
+    client.get("/abc1234/")
+    client.get("/docs/")
+    with django_capture_on_commit_callbacks(execute=True):
+        url.original_url = "https://example.com/new/"
+        url.custom_alias = "guide"
+        url.save()
+    assert get_cached("abc1234") is None
+    assert get_cached("docs") is None
+    assert client.get("/abc1234/")["Location"] == "https://example.com/new/"
+    assert client.get("/docs/").status_code == 404
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("delete", ["url", "owner"])
+def test_delete_or_cascade_clears_the_cache(
+    client: Client, django_capture_on_commit_callbacks: Any, delete: str
+) -> None:
+    """Deleting the URL, or its owner (cascade), drops the key: next visit 404."""
+    url = make_url()
+    client.get("/abc1234/")
+    with django_capture_on_commit_callbacks(execute=True):
+        (url if delete == "url" else url.owner).delete()
+    assert get_cached("abc1234") is None
+    assert client.get("/abc1234/").status_code == 404

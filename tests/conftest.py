@@ -1,6 +1,7 @@
 """Shared test fixtures."""
 
 import importlib
+import logging
 from collections.abc import Iterator
 from types import ModuleType
 from typing import Any
@@ -15,12 +16,22 @@ from tests.helpers import get_me
 from url_shortener.settings import base
 
 
+@pytest.fixture(autouse=True, scope="session")
+def _no_log_file() -> None:
+    """Tests mustn't write to logs/app.log; console and ``caplog`` still work."""
+    root = logging.getLogger()
+    for handler in list(root.handlers):
+        if isinstance(handler, logging.FileHandler):
+            root.removeHandler(handler)
+            handler.close()
+
+
 @pytest.fixture(autouse=True)
 def _clear_cache(settings: Any) -> None:
-    """Start each test with empty rate limit counters in an in-memory cache.
+    """Start each test with an empty in-memory cache.
 
-    The real cache is a database table; tests without the database can't use it,
-    and one test process has no workers to share counts with.
+    The real cache is Redis; tests run without a Redis server, and one test
+    process has no workers to share counts with.
     """
     settings.CACHES = {
         "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}

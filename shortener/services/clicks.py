@@ -13,17 +13,18 @@ logger = logging.getLogger(__name__)
 
 
 @transaction.atomic
-def record_click(short_url: ShortURL, request: Request) -> None:
+def record_click(url_id: int, request: Request) -> None:
     """Save a ``Click`` and add 1 to ``click_count``.
 
     The IP comes from ``REMOTE_ADDR`` only: ``X-Forwarded-For`` is sent by the
     client, so it can be faked. ``F()`` adds 1 in the database, so two clicks
     at the same moment both count. Country and city come from the IP (DB-IP Lite).
+    Takes the id, not the row: a cached redirect never loads the row.
     """
     ip = request.META.get("REMOTE_ADDR") or None
     country, city = locate(ip)
     click = Click.objects.create(
-        url=short_url,
+        url_id=url_id,
         ip_address=ip,
         country=country,
         city=city,
@@ -31,11 +32,11 @@ def record_click(short_url: ShortURL, request: Request) -> None:
         referrer=(request.META.get("HTTP_REFERER") or "")[:2048] or None,
     )
     logger.info(
-        "Click on %s from ip=%s country=%s city=%s referrer=%s",
-        short_url.short_code,
+        "Click on url_id=%s from ip=%s country=%s city=%s referrer=%s",
+        url_id,
         click.ip_address,
         click.country,
         click.city,
         click.referrer,
     )
-    ShortURL.objects.filter(pk=short_url.pk).update(click_count=F("click_count") + 1)
+    ShortURL.objects.filter(pk=url_id).update(click_count=F("click_count") + 1)

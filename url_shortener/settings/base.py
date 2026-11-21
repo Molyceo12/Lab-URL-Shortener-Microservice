@@ -158,14 +158,16 @@ REST_FRAMEWORK = {
         "register": "5/3min",
     },
 }
-# Rate limit counters live in a database table, so every Gunicorn worker shares
-# one count (in-memory caches gave each worker its own). Made by createcachetable.
+# Redis holds short URL lookups and rate limit counts, shared by every Gunicorn worker.
+# If Redis is down, cache calls fail quietly so redirects fall back to the database.
 CACHES = {
     "default": {
-        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
-        "LOCATION": "django_cache",
+        "BACKEND": "django_redis.cache.RedisCache",
+        "LOCATION": config("REDIS_URL", default="redis://localhost:6380/0"),
+        "OPTIONS": {"IGNORE_EXCEPTIONS": True},
     }
 }
+DJANGO_REDIS_LOG_IGNORED_EXCEPTIONS = True
 
 # A short access token limits the harm of a stolen one; the refresh token gets a new
 # access token without logging in again.
