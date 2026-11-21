@@ -9,6 +9,7 @@ class Click(models.Model):
     url = models.ForeignKey(
         "shortener.ShortURL", on_delete=models.CASCADE, related_name="clicks"
     )
+    # BRIN-indexed on PostgreSQL only (migration 0011); SQLite has no BRIN.
     clicked_at = models.DateTimeField(auto_now_add=True)
     ip_address = models.GenericIPAddressField(null=True, blank=True)
     city = models.CharField(max_length=100, null=True, blank=True)  # noqa: DJ001
