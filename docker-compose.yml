@@ -1,5 +1,3 @@
-# `--profile prod` runs web (the image's CMD), `--profile dev` runs web-dev.
-# `migrate` runs once first; web, worker and beat wait for it.
 x-app-env: &app-env
   DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
   REDIS_URL: redis://redis:6379/0
@@ -30,7 +28,6 @@ x-app: &app
   depends_on: *after-migrate
   ports:
     - "8000:8000"
-  # /health/ checks PostgreSQL and Redis; a 503 makes urlopen raise, so unhealthy.
   # The https header stops SECURE_SSL_REDIRECT from bouncing the check.
   healthcheck:
     test:
@@ -108,7 +105,6 @@ services:
     restart: unless-stopped
     command: celery -A url_shortener beat -l info -s /tmp/celerybeat-schedule
 
-  # Logs: Alloy tails logs/app.log → Loki stores 7 days → Grafana searches them.
   loki:
     image: grafana/loki:3.5.3
     restart: unless-stopped
