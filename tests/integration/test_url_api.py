@@ -188,6 +188,16 @@ def test_rule_is_per_owner_and_the_database_enforces_it(client: Client) -> None:
         _url("bbb2222", owner=user, original_url="https://example.com/abc1234/")
 
 
+@pytest.mark.parametrize("method", ["get", "patch", "delete"])
+def test_someone_elses_url_returns_403(client: Client, method: str) -> None:
+    """Codes can be guessed, so reading another user's URL is refused too."""
+    _url(owner=User.objects.create_user(email="ana@example.com", username="ana"))
+    response = _send(client, method, {"title": "Mine now"})
+    assert response.status_code == 403
+    assert response.json()["detail"] == "You can only access your own short URLs."
+    assert ShortURL.objects.get().title != "Mine now"
+
+
 def test_patch_to_a_long_url_the_owner_has_returns_409(client: Client) -> None:
     """Changing to a long URL already saved would make a second row for it."""
     _url("bbb2222", original_url="https://other.com/")

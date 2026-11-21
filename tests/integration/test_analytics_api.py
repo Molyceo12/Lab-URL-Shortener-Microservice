@@ -52,9 +52,7 @@ def test_premium_gets_403_for_someone_elses_url(client: Client) -> None:
     make_url(owner=User.objects.create_user(email="ana@example.com", username="ana"))
     response = client.get(PATH)
     assert response.status_code == 403
-    assert response.json()["detail"] == (
-        "You can only see analytics of your own short URLs."
-    )
+    assert response.json()["detail"] == ("You can only access your own short URLs.")
 
 
 @pytest.mark.usefixtures("premium")
