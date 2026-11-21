@@ -28,13 +28,30 @@ cd Lab-URL-Shortener-Microservice
 cp .env.example .env               # fill in the values
 ```
 
-Docker:
+Docker, prod (Gunicorn, 3 workers):
 
 ```bash
-docker compose up --build -d                          # start
-docker compose exec web python manage.py seed_dev     # seeders
+docker compose --profile prod up --build -d
 docker compose exec web python manage.py createsuperuser
-docker compose down -v                                # stop and delete data
+docker compose logs -f web
+```
+
+Docker, dev (auto-reload, seeders):
+
+```bash
+docker compose --profile dev up --build -d
+docker compose exec web-dev python manage.py seed_dev
+docker compose exec web-dev python manage.py createsuperuser
+docker compose logs -f web-dev
+```
+
+Docker, other:
+
+```bash
+docker compose ps                     # status (web shows healthy)
+docker compose logs -f worker         # Celery worker
+docker compose down                   # stop
+docker compose down -v                # stop and delete data
 ```
 
 Without Docker:
@@ -42,15 +59,27 @@ Without Docker:
 ```bash
 python -m pip install poetry
 python -m poetry install
+docker compose up -d redis
 python -m poetry run python manage.py migrate
+python -m poetry run python manage.py seed_dev
 python -m poetry run python manage.py runserver
+python -m poetry run celery -A url_shortener worker -l info --pool=solo
+python -m poetry run celery -A url_shortener beat -l info
+```
+
+Pre-commit hooks (ruff, Black, pylint, mypy):
+
+```bash
+python -m poetry run pre-commit install           # run on every commit
+python -m poetry run pre-commit run --all-files   # run now
 ```
 
 Tests:
 
 ```bash
 python -m poetry run python -m pytest --cov
-python -m poetry run python -m pre_commit run --all-files
+python -m poetry run python -m pytest tests/unit
+python -m poetry run python -m pytest tests/integration
 ```
 
 ## Links
