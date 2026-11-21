@@ -1,3 +1,5 @@
+# `--profile prod` runs web (the image's CMD), `--profile dev` runs web-dev.
+# `migrate` runs once first; web, worker and beat wait for it.
 x-app-env: &app-env
   DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
   REDIS_URL: redis://redis:6379/0
@@ -28,7 +30,6 @@ x-app: &app
   depends_on: *after-migrate
   ports:
     - "8000:8000"
-  # The https header stops SECURE_SSL_REDIRECT from bouncing the check.
   healthcheck:
     test:
       - CMD
@@ -72,7 +73,6 @@ services:
       timeout: 5s
       retries: 10
 
-  # Runs once, so several web containers never migrate at the same time.
   migrate:
     <<: *base
     command: python manage.py migrate --noinput
@@ -98,7 +98,6 @@ services:
     restart: unless-stopped
     command: celery -A url_shortener worker -l info
 
-  # Only one beat: two would queue every scheduled task twice.
   beat:
     <<: *base
     depends_on: *after-migrate
@@ -116,7 +115,6 @@ services:
   alloy:
     image: grafana/alloy:v1.10.0
     restart: unless-stopped
-    # Its data dir remembers how far it read, so a restart doesn't resend old lines.
     command: run --storage.path=/var/lib/alloy/data /etc/alloy/config.alloy
     volumes:
       - ./observability/alloy/config.alloy:/etc/alloy/config.alloy:ro
