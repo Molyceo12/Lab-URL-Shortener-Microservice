@@ -23,7 +23,7 @@ def update_short_url(
     """
     try:
         with transaction.atomic():
-            check_active_limit(user, url, details.get("is_active"))
+            check_active_limit(user, url, details)
             for field, value in details.items():
                 setattr(url, field, value)
             url.save()
