@@ -9,12 +9,30 @@ A URL shortener (like Bitly) built with Django and Django REST Framework.
 
 ```mermaid
 graph LR
-    Client((Client)) --> Web(Gunicorn + Django<br/>8000)
-    Web --> Redis[(Redis)]
-    Web --> DB[(PostgreSQL)]
+    Client((Client)) --> Web(Gunicorn<br/>8000)
+
+    subgraph Django
+        Auth(Auth + upgrade<br/>/api/v1/auth/)
+        URLs(URL API<br/>/api/v1/urls/)
+        Analytics(Analytics<br/>/api/v1/analytics/)
+        Redirect(Redirect<br/>/code/)
+        Health(Health<br/>/health/)
+    end
+
+    Web --> Auth & URLs & Analytics & Redirect & Health
+
+    Auth --> DB[(PostgreSQL)]
+    URLs --> DB
+    Analytics --> DB
+    Redirect -->|cache| Redis[(Redis)]
+    Redirect -->|miss| DB
+    Redirect -->|click task| Redis
+    Health --> DB & Redis
+
     Redis --> Worker(Celery worker)
-    Beat(Celery beat) --> Redis
+    Beat(Celery beat) -->|nightly archive| Redis
     Worker --> DB
+
     Web -.-> Log[/logs/app.log/]
     Worker -.-> Log
     Log -.-> Alloy(Alloy) -.-> Loki[(Loki)] -.-> Grafana(Grafana<br/>3000)
