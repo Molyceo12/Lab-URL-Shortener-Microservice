@@ -116,6 +116,16 @@ def test_refresh_gives_a_new_access_token(client: Client) -> None:
 
 
 @pytest.mark.usefixtures("user")
+def test_refresh_rotates_the_refresh_token(client: Client) -> None:
+    """Refreshing returns a new refresh token; the old one then gets 401."""
+    old = _login(client).json()["refresh"]
+    new = _refresh(client, old).json()["refresh"]
+    assert new != old
+    assert _refresh(client, old).status_code == 401
+    assert _refresh(client, new).status_code == 200
+
+
+@pytest.mark.usefixtures("user")
 def test_sixth_login_in_a_minute_gets_429(client: Client) -> None:
     """5 tries pass (even wrong ones); the 6th is refused, even if it is right."""
     for _ in range(5):
