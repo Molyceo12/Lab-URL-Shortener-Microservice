@@ -42,4 +42,5 @@ USER app
 
 EXPOSE 8000
 
-CMD ["gunicorn", "url_shortener.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3"]
+# The production start; docker-compose overrides it only for dev, worker and beat.
+CMD ["gunicorn", "url_shortener.factory:create_app()", "--bind", "0.0.0.0:8000", "--workers", "3"]
