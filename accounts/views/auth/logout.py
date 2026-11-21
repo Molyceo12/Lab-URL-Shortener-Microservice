@@ -1,5 +1,7 @@
 """``POST /api/v1/auth/logout/``: both tokens stop working."""
 
+from typing import Any
+
 from drf_spectacular.utils import extend_schema
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.settings import api_settings
@@ -21,6 +23,6 @@ AUTHENTICATION = api_settings.DEFAULT_AUTHENTICATION_CLASSES
 class LogoutView(TokenViewBase):
     """Send your ``refresh`` token with your access token in the header."""
 
-    permission_classes = [IsAuthenticated]  # type: ignore[assignment]
-    authentication_classes = AUTHENTICATION  # type: ignore[assignment]
+    permission_classes: Any = [IsAuthenticated]
+    authentication_classes: Any = AUTHENTICATION
     serializer_class = LogoutSerializer
