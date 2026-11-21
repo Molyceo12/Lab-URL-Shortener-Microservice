@@ -75,8 +75,7 @@ services:
       timeout: 5s
       retries: 10
 
-  # One-off: applies migrations, then exits. Separate so several web containers
-  # never migrate at the same moment.
+  # Runs once, so several web containers never migrate at the same time.
   migrate:
     <<: *base
     command: python manage.py migrate --noinput
