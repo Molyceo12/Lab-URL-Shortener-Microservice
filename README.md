@@ -21,7 +21,8 @@ graph LR
 
     A --> DB[(PostgreSQL<br/>5432)]
     B --> DB
-    C --> DB
+    C -->|1. cache first| Redis[(Redis<br/>6379)]
+    C -->|2. on a miss| DB
 
     DB -->|JSON / 302| Client
 ```
@@ -37,6 +38,15 @@ graph LR
   - **Logs**: console and `logs/app.log`, kept in the `app_logs` volume.
 - **PostgreSQL (`db`)**: stores users, short URLs, tags and clicks in the
   `postgres_data` volume; open it from your PC on port `5433` (e.g. pgAdmin).
+- **Redis (`redis`)**: the Django cache, on port `6380` from your PC.
+  - **Redirect cache**: key `url:<code or alias>` → `{id, original_url}`. A miss
+    reads PostgreSQL and fills the key.
+  - **TTL**: 1 day, or less so the key dies when the URL expires.
+  - **Invalidation**: saving or deleting a URL (API, admin, cascade, shell) deletes its
+    keys, old alias too, after the commit (`shortener/signals.py`). Bulk
+    `.update()` / `.delete()` must call `forget_urls()` (`shortener/services/cache.py`).
+  - **Rate limits**: counts are shared by all Gunicorn workers.
+  - If Redis is down, cache calls fail quietly: redirects use PostgreSQL.
 
 ## Setup
 
@@ -46,10 +56,11 @@ cd AmaliTech_Python_Backend_Labs/DJANGO/url-shortener-microservice
 cp .env.example .env              # SECRET_KEY, ALLOWED_HOSTS, POSTGRES_*
 ```
 
-With Docker (Gunicorn + PostgreSQL 16):
+With Docker (Gunicorn + PostgreSQL 16 + Redis 7):
 
 ```bash
-docker compose up --build -d       # start (Gunicorn + PostgreSQL)
+docker compose up --build -d       # start (Gunicorn + PostgreSQL + Redis)
+docker compose exec redis redis-cli keys "*url:*"   # cached short URLs
 docker compose run --rm seed       # add the sample data (seeders)
 docker compose down -v             # stop and delete the database (fresh start)
 ```
@@ -62,6 +73,9 @@ python -m poetry install
 python -m poetry run python manage.py migrate
 python -m poetry run python manage.py runserver
 ```
+
+The cache uses Redis at `REDIS_URL` (default `redis://localhost:6380/0`); start it
+with `docker compose up -d redis`. Tests use an in-memory cache instead.
 
 Tests and code checks:
 
