@@ -23,6 +23,11 @@ graph LR
     B --> DB
     C -->|1. cache first| Redis[(Redis<br/>6379)]
     C -->|2. on a miss| DB
+    C -->|3. queue the click| Redis
+
+    Redis -->|tasks| Worker(Celery worker)
+    Beat(Celery beat<br/>00:00 UTC) -->|archive task| Redis
+    Worker -->|save click / archive| DB
 
     DB -->|JSON / 302| Client
 ```
@@ -32,7 +37,7 @@ graph LR
 - **Web (`web`)**: Gunicorn runs Django on port `8000`.
   - **URL API** (`/api/v1/urls/`): create, list (filters, 20 per page), detail with
     click stats, update and delete short URLs.
-  - **Redirect** (`/<code or alias>/`): sends the visitor on (`302`) and saves a click.
+  - **Redirect** (`/<code or alias>/`): sends the visitor on (`302`) and queues the click.
   - **Swagger** (`/api/docs/`) and **Django admin** (`/admin/`).
   - **Messages**: every success body has a `message` field first (a serializer field; lists put it on the page); errors keep DRF's shape (`{"detail": ...}` or field errors).
   - **Logs**: console and `logs/app.log`, kept in the `app_logs` volume.
@@ -47,6 +52,15 @@ graph LR
     `.update()` / `.delete()` must call `forget_urls()` (`shortener/services/cache.py`).
   - **Rate limits**: counts are shared by all Gunicorn workers.
   - If Redis is down, cache calls fail quietly: redirects use PostgreSQL.
+  - **Celery queue**: Redis DB `1`, apart from the cache in DB `0`.
+- **Celery worker (`worker`)**: runs tasks from the queue (`shortener/tasks.py`).
+  - `track_click_task`: saves the click (country, city) and adds 1 to
+    `click_count`, so the redirect doesn't wait (write-behind). DB down → retried
+    after 1s, 2s, 4s. URL deleted meanwhile → click dropped with a warning.
+  - A task leaves the queue only when it finishes: a crashed worker's task runs again.
+- **Celery beat (`beat`)**: every night at 00:00 UTC queues `archive_expired_urls`,
+  which switches off (`is_active=False`) expired URLs and clears their cache. Rows
+  and clicks stay. Run only one beat, or tasks are queued twice.
 
 ## Setup
 
@@ -56,11 +70,13 @@ cd AmaliTech_Python_Backend_Labs/DJANGO/url-shortener-microservice
 cp .env.example .env              # SECRET_KEY, ALLOWED_HOSTS, POSTGRES_*
 ```
 
-With Docker (Gunicorn + PostgreSQL 16 + Redis 7):
+With Docker (Gunicorn + PostgreSQL 16 + Redis 7 + Celery worker and beat):
 
 ```bash
-docker compose up --build -d       # start (Gunicorn + PostgreSQL + Redis)
+docker compose up --build -d       # start everything
 docker compose exec redis redis-cli keys "*url:*"   # cached short URLs
+docker compose logs -f worker      # clicks being saved
+docker compose exec worker celery -A url_shortener call shortener.tasks.archive_expired_urls   # archive now
 docker compose run --rm seed       # add the sample data (seeders)
 docker compose down -v             # stop and delete the database (fresh start)
 ```
@@ -74,8 +90,17 @@ python -m poetry run python manage.py migrate
 python -m poetry run python manage.py runserver
 ```
 
-The cache uses Redis at `REDIS_URL` (default `redis://localhost:6380/0`); start it
-with `docker compose up -d redis`. Tests use an in-memory cache instead.
+The cache uses Redis at `REDIS_URL` (default `redis://localhost:6380/0`) and Celery
+at `CELERY_BROKER_URL` (default `redis://localhost:6380/1`); start Redis with
+`docker compose up -d redis`, then the worker and beat (`--pool=solo`: Celery's
+default pool doesn't run on Windows):
+
+```bash
+python -m poetry run celery -A url_shortener worker -l info --pool=solo
+python -m poetry run celery -A url_shortener beat -l info
+```
+
+Tests use an in-memory cache and run tasks at once (no Redis, no worker).
 
 Tests and code checks:
 
