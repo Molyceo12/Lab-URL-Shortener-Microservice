@@ -6,7 +6,6 @@ original URL.
 
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Django](https://img.shields.io/badge/Django-5.2%20LTS-0C4B33)
-![Coverage](https://img.shields.io/badge/coverage-100%25-brightgreen)
 
 ## Architecture
 
@@ -80,8 +79,8 @@ graph LR
 ## Setup
 
 ```bash
-git clone https://github.com/Molyceo12/AmaliTech_Python_Backend_Labs.git
-cd AmaliTech_Python_Backend_Labs/DJANGO/url-shortener-microservice
+git clone https://github.com/Molyceo12/Lab-URL-Shortener-Microservice.git
+cd Lab-URL-Shortener-Microservice
 cp .env.example .env              # SECRET_KEY, ALLOWED_HOSTS, POSTGRES_*, GRAFANA_ADMIN_PASSWORD
 ```
 
@@ -94,7 +93,6 @@ docker compose ps                  # web shows (healthy)
 docker compose exec redis redis-cli keys "*url:*"   # cached short URLs
 docker compose logs -f worker      # clicks being saved
 docker compose exec worker celery -A url_shortener call shortener.tasks.archive_expired_urls   # archive now
-docker compose run --rm seed       # add the sample data (seeders)
 docker compose down -v             # stop and delete the database (fresh start)
 ```
 
@@ -154,7 +152,7 @@ Grafana: http://localhost:3000 → Explore → Loki → `{level="WARNING"}` or
 |---|---|---|
 | `POST` | `/api/v1/urls/` | creates a short URL (optional alias, expiry, title, description, tags) |
 | `GET` | `/api/v1/urls/` | lists short URLs, 20 per page |
-| `GET` | `/api/v1/urls/<short_code>/` | shows one URL with `total_clicks` and `clicks_by_country` |
+| `GET` | `/api/v1/urls/<short_code>/` | shows one URL with `click_count` and `clicks_by_country` |
 | `PUT` / `PATCH` | `/api/v1/urls/<short_code>/` | changes a URL |
 | `DELETE` | `/api/v1/urls/<short_code>/` | deletes a URL (204, no body) |
 | `GET` | `/<short_code or alias>/` | redirects to the original URL and records a click |
