@@ -27,6 +27,13 @@ class Gone(APIException):
     default_detail = "Gone."
 
 
+class ServiceUnavailable(APIException):
+    """503: a service we need (e.g. Redis) is down; try again later."""
+
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    default_detail = "Service unavailable, try again later."
+
+
 SECURITY_STATUSES = {401, 403, 429}
 
 
