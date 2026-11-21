@@ -47,6 +47,32 @@ def _clear_cache(settings: Any) -> None:
     cache.clear()
 
 
+class FakeRedis:
+    """The revoked-token store without a Redis server: ``SET ... EX`` and ``EXISTS``."""
+
+    def __init__(self) -> None:
+        """No keys yet."""
+        self.keys: dict[str, int] = {}
+
+    def set(self, key: str, _value: int, ex: int) -> None:
+        """Keep the key and its TTL."""
+        self.keys[key] = ex
+
+    def exists(self, key: str) -> int:
+        """1 if the key is there, like Redis."""
+        return int(key in self.keys)
+
+
+@pytest.fixture(name="redis", autouse=True)
+def fixture_redis(monkeypatch: pytest.MonkeyPatch) -> FakeRedis:
+    """Every test talks to this instead of Redis."""
+    fake = FakeRedis()
+    monkeypatch.setattr(
+        "accounts.services.tokens.get_redis_connection", lambda alias: fake
+    )
+    return fake
+
+
 @pytest.fixture(name="me")
 def fixture_me(db: None) -> User:  # pylint: disable=unused-argument
     """The logged-in user of ``auth_client``."""

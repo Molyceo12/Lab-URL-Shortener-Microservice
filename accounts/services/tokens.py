@@ -19,3 +19,8 @@ def revoke_access(token: Token) -> None:
     seconds = int(token["exp"] - time.time())
     if seconds > 0:
         get_redis_connection("default").set(_key(token["jti"]), 1, ex=seconds)
+
+
+def is_revoked(jti: str) -> bool:
+    """True when this access token was logged out."""
+    return bool(get_redis_connection("default").exists(_key(jti)))
