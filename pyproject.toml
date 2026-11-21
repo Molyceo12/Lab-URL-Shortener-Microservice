@@ -91,7 +91,7 @@ django_settings_module = "url_shortener.settings.dev"
 
 # python-decouple ships no type hints.
 [[tool.mypy.overrides]]
-module = ["decouple", "celery", "celery.*"]
+module = ["decouple", "celery", "celery.*", "django_redis"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
