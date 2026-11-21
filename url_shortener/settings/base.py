@@ -131,8 +131,11 @@ LOGGING = {
     },
     "handlers": {
         "console": {"class": "logging.StreamHandler", "formatter": "json"},
+        # Gunicorn workers, the Celery worker and beat share this file. A plain
+        # RotatingFileHandler lets each rotate it alone and lose lines; this one
+        # locks the file so only one process rotates at a time.
         "file": {
-            "class": "logging.handlers.RotatingFileHandler",
+            "class": "concurrent_log_handler.ConcurrentRotatingFileHandler",
             "filename": LOG_DIR / "app.log",
             "maxBytes": 5 * 1024 * 1024,
             "backupCount": 3,
@@ -185,6 +188,8 @@ CELERY_BROKER_URL = config("CELERY_BROKER_URL", default="redis://localhost:6380/
 # task goes back to the queue for another worker.
 CELERY_TASK_ACKS_LATE = True
 CELERY_TIMEZONE = TIME_ZONE
+# Celery replaces the root logger's handlers by default; keep ours (JSON + app.log).
+CELERY_WORKER_HIJACK_ROOT_LOGGER = False
 CELERY_BEAT_SCHEDULE = {
     "archive-expired-urls": {
         "task": "shortener.tasks.archive_expired_urls",
