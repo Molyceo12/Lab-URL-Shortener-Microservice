@@ -8,6 +8,9 @@ from rest_framework_simplejwt.views import TokenViewBase
 from accounts.serializers import LogoutSerializer
 from url_shortener.exceptions import ErrorSerializer
 
+# simplejwt's token views need no login; logout needs the access token.
+AUTHENTICATION = api_settings.DEFAULT_AUTHENTICATION_CLASSES
+
 
 @extend_schema(
     responses={
@@ -19,5 +22,5 @@ class LogoutView(TokenViewBase):
     """Send your ``refresh`` token with your access token in the header."""
 
     serializer_class = LogoutSerializer
-    authentication_classes = api_settings.DEFAULT_AUTHENTICATION_CLASSES  # type: ignore[assignment]
+    authentication_classes = AUTHENTICATION  # type: ignore[assignment]
     permission_classes = [IsAuthenticated]  # type: ignore[assignment]
