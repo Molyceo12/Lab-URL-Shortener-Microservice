@@ -9,21 +9,17 @@ x-base: &base
   build: .
   env_file: .env
   environment: *app-env
+  restart: unless-stopped
   volumes:
     - app_logs:/app/logs
   depends_on:
-    db:
-      condition: service_healthy
-    redis:
-      condition: service_healthy
+    db: {condition: service_healthy}
+    redis: {condition: service_healthy}
 
 x-after-migrate: &after-migrate
-  db:
-    condition: service_healthy
-  redis:
-    condition: service_healthy
-  migrate:
-    condition: service_completed_successfully
+  db: {condition: service_healthy}
+  redis: {condition: service_healthy}
+  migrate: {condition: service_completed_successfully}
 
 x-app: &app
   <<: *base
@@ -31,17 +27,7 @@ x-app: &app
   ports:
     - "8000:8000"
   healthcheck:
-    test:
-      - CMD
-      - python
-      - -c
-      - >-
-        import urllib.request as u;
-        u.urlopen(u.Request('http://localhost:8000/health/',
-        headers={'X-Forwarded-Proto': 'https'}), timeout=5)
-    interval: 30s
-    timeout: 10s
-    retries: 3
+    test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen(u.Request('http://localhost:8000/health/', headers={'X-Forwarded-Proto': 'https'}), timeout=5)"]
     start_period: 30s
 
 services:
@@ -59,7 +45,6 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 5s
-      timeout: 5s
       retries: 10
 
   redis:
@@ -70,38 +55,30 @@ services:
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
-      timeout: 5s
       retries: 10
 
   migrate:
     <<: *base
+    restart: "no"
     command: python manage.py migrate --noinput
 
   web:
     <<: *app
     profiles: ["prod"]
-    restart: unless-stopped
 
   web-dev:
     <<: *app
     profiles: ["dev"]
-    command:
-      - gunicorn
-      - url_shortener.factory:create_app('dev')
-      - --bind
-      - 0.0.0.0:8000
-      - --reload
+    command: gunicorn "url_shortener.factory:create_app('dev')" --bind 0.0.0.0:8000 --reload
 
   worker:
     <<: *base
     depends_on: *after-migrate
-    restart: unless-stopped
     command: celery -A url_shortener worker -l info
 
   beat:
     <<: *base
     depends_on: *after-migrate
-    restart: unless-stopped
     command: celery -A url_shortener beat -l info -s /tmp/celerybeat-schedule
 
   loki:
@@ -120,8 +97,7 @@ services:
       - ./observability/alloy/config.alloy:/etc/alloy/config.alloy:ro
       - app_logs:/var/log/app:ro
       - alloy_data:/var/lib/alloy/data
-    depends_on:
-      - loki
+    depends_on: [loki]
 
   grafana:
     image: grafana/grafana:12.1.0
@@ -133,8 +109,7 @@ services:
     volumes:
       - ./observability/grafana/datasources.yml:/etc/grafana/provisioning/datasources/datasources.yml:ro
       - grafana_data:/var/lib/grafana
-    depends_on:
-      - loki
+    depends_on: [loki]
 
 volumes:
   postgres_data:
