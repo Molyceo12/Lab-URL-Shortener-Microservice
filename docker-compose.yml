@@ -55,7 +55,6 @@ services:
       - -c
       - >-
         python manage.py migrate --noinput &&
-        python manage.py createcachetable &&
         exec gunicorn "url_shortener.factory:create_app()"
         --bind 0.0.0.0:8000 --workers 3
 
@@ -68,7 +67,6 @@ services:
       - -c
       - >-
         python manage.py migrate --noinput &&
-        python manage.py createcachetable &&
         exec gunicorn "url_shortener.factory:create_app('dev')"
         --bind 0.0.0.0:8000 --reload
 
