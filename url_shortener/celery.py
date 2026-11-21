@@ -4,7 +4,8 @@ import os
 
 from celery import Celery
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "url_shortener.settings.prod")
+# Same default as manage.py; the Docker image sets prod itself.
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "url_shortener.settings.dev")
 
 app = Celery("url_shortener")
 app.config_from_object("django.conf:settings", namespace="CELERY")
