@@ -1,6 +1,5 @@
-# PostgreSQL, Redis, the app and Celery: `--profile prod` or `--profile dev`.
-# The image's CMD starts prod Gunicorn; only web-dev, worker and beat override it.
-# Migrations run once in `migrate` before anything that uses the database starts.
+# `--profile prod` runs web (the image's CMD), `--profile dev` runs web-dev.
+# `migrate` runs once first; web, worker and beat wait for it.
 x-app-env: &app-env
   DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
   REDIS_URL: redis://redis:6379/0
