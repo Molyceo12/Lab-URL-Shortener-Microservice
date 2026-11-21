@@ -1,6 +1,7 @@
 """Shared test fixtures."""
 
 import importlib
+import logging
 from collections.abc import Iterator
 from types import ModuleType
 from typing import Any
@@ -13,6 +14,16 @@ from rest_framework_simplejwt.tokens import AccessToken
 from accounts.models import User
 from tests.helpers import get_me
 from url_shortener.settings import base
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _no_log_file() -> None:
+    """Tests mustn't write to logs/app.log; console and ``caplog`` still work."""
+    root = logging.getLogger()
+    for handler in list(root.handlers):
+        if isinstance(handler, logging.FileHandler):
+            root.removeHandler(handler)
+            handler.close()
 
 
 @pytest.fixture(autouse=True)
