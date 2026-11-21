@@ -1,4 +1,4 @@
-# PostgreSQL plus the app: `--profile prod` or `--profile dev` (the factory picks settings).
+# PostgreSQL, Redis and the app: `--profile prod` or `--profile dev` (the factory picks settings).
 x-app: &app
   build: .
   env_file: .env
@@ -9,8 +9,12 @@ x-app: &app
   depends_on:
     db:
       condition: service_healthy
+    redis:
+      condition: service_healthy
 
-x-database-url: &database-url postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+x-app-env: &app-env
+  DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+  REDIS_URL: redis://redis:6379/0
 
 services:
   db:
@@ -30,12 +34,22 @@ services:
       timeout: 5s
       retries: 10
 
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    ports:
+      - "6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   web:
     <<: *app
     profiles: ["prod"]
     restart: unless-stopped
-    environment:
-      DATABASE_URL: *database-url
+    environment: *app-env
     command:
       - sh
       - -c
@@ -48,8 +62,7 @@ services:
   web-dev:
     <<: *app
     profiles: ["dev"]
-    environment:
-      DATABASE_URL: *database-url
+    environment: *app-env
     command:
       - sh
       - -c
