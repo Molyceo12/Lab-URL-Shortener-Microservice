@@ -115,7 +115,8 @@ python -m poetry run python -m pytest tests/integration
 |---|---|---|
 | `POST` | `/api/v1/auth/register/` | create an account |
 | `POST` | `/api/v1/auth/login/` | get access and refresh tokens |
-| `POST` | `/api/v1/auth/refresh/` | get a new access token |
+| `POST` | `/api/v1/auth/refresh/` | get new access and refresh tokens (old refresh stops working) |
+| `POST` | `/api/v1/auth/logout/` | log out: both tokens stop working |
 | `POST` | `/api/v1/account/upgrade/` | switch between Free and Premium |
 | `POST` | `/api/v1/urls/` | create a short URL |
 | `GET` | `/api/v1/urls/` | list your URLs (`?status=`, `?ordering=popular`, `?tag=`) |
