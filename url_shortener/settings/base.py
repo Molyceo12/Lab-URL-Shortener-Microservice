@@ -116,26 +116,35 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # Print logs (and server error tracebacks) to the console, also with DEBUG off,
 # so `docker compose logs web` shows them.
 # Also saved to logs/app.log: 5 MB per file, the last 3 files kept.
+# One JSON object per line, so Loki can filter by level, logger or extra fields.
 LOG_DIR = BASE_DIR / "logs"
 LOG_DIR.mkdir(exist_ok=True)
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
     "formatters": {
-        "plain": {"format": "{asctime} {levelname} {name}: {message}", "style": "{"}
+        "json": {
+            "()": "pythonjsonlogger.json.JsonFormatter",
+            "fmt": "{asctime}{levelname}{name}{message}",
+            "style": "{",
+        }
     },
     "handlers": {
-        "console": {"class": "logging.StreamHandler"},
+        "console": {"class": "logging.StreamHandler", "formatter": "json"},
         "file": {
             "class": "logging.handlers.RotatingFileHandler",
             "filename": LOG_DIR / "app.log",
             "maxBytes": 5 * 1024 * 1024,
             "backupCount": 3,
-            "formatter": "plain",
+            "formatter": "json",
             "encoding": "utf-8",
         },
     },
     "root": {"handlers": ["console", "file"], "level": "INFO"},
+    "loggers": {
+        # Django logs every 4xx as "Unauthorized: /path"; our own warnings say more.
+        "django.request": {"level": "ERROR"},
+    },
 }
 
 # drf-spectacular builds the OpenAPI schema shown at /api/docs/.
