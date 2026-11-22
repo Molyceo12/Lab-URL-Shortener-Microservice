@@ -1,6 +1,6 @@
 """Delete the refresh-token cookie."""
 
-from typing import Any
+from typing import Any, cast
 
 from rest_framework.request import Request
 
@@ -16,5 +16,4 @@ class DeleteRefreshCookieMixin:
         """Only on 200, so a failed logout keeps the session."""
         if response.status_code == 200:
             response.delete_cookie(**COOKIE)
-        view: Any = super()
-        return view.finalize_response(request, response, *args, **kwargs)
+        return cast(Any, super()).finalize_response(request, response, *args, **kwargs)

@@ -1,6 +1,6 @@
 """Send a new refresh token in an HttpOnly cookie, out of JavaScript's reach."""
 
-from typing import Any
+from typing import Any, cast
 
 from django.conf import settings
 from rest_framework.request import Request
@@ -27,5 +27,4 @@ class SetRefreshCookieMixin:
                 secure=settings.SESSION_COOKIE_SECURE,
                 **COOKIE,
             )
-        view: Any = super()
-        return view.finalize_response(request, response, *args, **kwargs)
+        return cast(Any, super()).finalize_response(request, response, *args, **kwargs)
