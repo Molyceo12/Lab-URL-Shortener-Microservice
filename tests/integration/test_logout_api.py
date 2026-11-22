@@ -59,7 +59,7 @@ def test_logout_revokes_access_and_blacklists_refresh(
     assert response.json() == {"message": "Logged out."}
     [(key, ttl)] = redis.keys.items()
     assert key == f"revoked:{access['jti']}"
-    assert 890 < ttl <= 900
+    assert 290 < ttl <= 300
     assert _refresh(client, refresh) == 401
     assert _list(client, access) == 401
     assert _logout(client, refresh, access).status_code == 401

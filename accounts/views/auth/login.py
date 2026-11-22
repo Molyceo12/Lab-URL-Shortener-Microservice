@@ -14,7 +14,7 @@ from url_shortener.exceptions import ErrorSerializer
     }
 )
 class LoginView(TokenObtainPairView):
-    """Email + password → ``access`` (15 min) and ``refresh`` (1 day) tokens.
+    """Email + password → ``access`` (5 min) and ``refresh`` (1 day) tokens.
 
     5 tries per minute per IP; the 6th gets ``429``.
     """

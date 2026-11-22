@@ -201,7 +201,7 @@ CELERY_BEAT_SCHEDULE = {
 # A short access token limits the harm of a stolen one; the refresh token gets a new
 # access token without logging in again.
 SIMPLE_JWT = {
-    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=5),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
     # Each refresh token works once: refreshing returns a new one and bans the old.
     "ROTATE_REFRESH_TOKENS": True,
