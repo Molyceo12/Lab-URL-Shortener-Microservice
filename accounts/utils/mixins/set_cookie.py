@@ -1,19 +1,20 @@
 """Send a new refresh token in an HttpOnly cookie, out of JavaScript's reach."""
 
-from typing import Any, cast
+from typing import Any
 
 from django.conf import settings
+from rest_framework import generics
 from rest_framework.request import Request
 from rest_framework_simplejwt.settings import api_settings
 
 from accounts.utils.mixins.read_cookie import COOKIE
 
 
-class SetRefreshCookieMixin:
+class SetRefreshCookieMixin(generics.GenericAPIView[Any]):
     """Moves ``refresh`` from a successful response's JSON into the cookie."""
 
     def finalize_response(
-        self: Any, request: Request, response: Any, *args: Any, **kwargs: Any
+        self, request: Request, response: Any, *args: Any, **kwargs: Any
     ) -> Any:
         """Only on 200: on errors ``refresh`` is a field error, not a token."""
         ok = response.status_code == 200
@@ -27,4 +28,4 @@ class SetRefreshCookieMixin:
                 secure=settings.SESSION_COOKIE_SECURE,
                 **COOKIE,
             )
-        return cast(Any, super()).finalize_response(request, response, *args, **kwargs)
+        return super().finalize_response(request, response, *args, **kwargs)
