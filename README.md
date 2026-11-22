@@ -36,7 +36,7 @@ graph LR
     Web -.-> Log[/logs/app.log/]
     Worker -.-> Log
 
-    Prometheus(Prometheus<br/>9090) -.->|/metrics| Web
+    Prometheus(Prometheus) -.->|/metrics| Web
     Prometheus -.-> RE(Redis exporter) -.-> Redis
     Prometheus -.-> PE(Postgres exporter) -.-> DB
     Grafana(Grafana<br/>3000) -.-> Prometheus
@@ -113,7 +113,6 @@ python -m poetry run python -m pytest tests/integration
 | Admin | http://localhost:8000/admin/ |
 | Health | http://localhost:8000/health/ |
 | Grafana (dashboard "URL Shortener") | http://localhost:3000 |
-| Prometheus targets | http://localhost:9090/targets |
 
 ## API endpoints
 
