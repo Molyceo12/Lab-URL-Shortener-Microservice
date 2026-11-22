@@ -87,11 +87,13 @@ WSGI_APPLICATION = "url_shortener.wsgi.application"
 
 # One URL holds every database setting: Docker sets a postgres:// URL,
 # without one the app uses a local SQLite file.
+# Each worker keeps its connection for 60 s instead of opening one per request;
+# health checks replace it if the database dropped it.
 DATABASES = {
-    "default": config(
-        "DATABASE_URL",
-        default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
-        cast=dj_database_url.parse,
+    "default": dj_database_url.parse(
+        config("DATABASE_URL", default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}"),
+        conn_max_age=60,
+        conn_health_checks=True,
     )
 }
 
