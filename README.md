@@ -44,6 +44,7 @@ graph LR
 git clone https://github.com/Molyceo12/Lab-URL-Shortener-Microservice.git
 cd Lab-URL-Shortener-Microservice
 cp .env.example .env               # fill in the values
+python -c "import secrets; print(secrets.token_urlsafe(50))"   # SECRET_KEY (32+ chars)
 ```
 
 Docker, prod (Gunicorn, 3 workers):
