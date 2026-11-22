@@ -35,7 +35,11 @@ graph LR
 
     Web -.-> Log[/logs/app.log/]
     Worker -.-> Log
-    Log -.-> Alloy(Alloy) -.-> Loki[(Loki)] -.-> Grafana(Grafana<br/>3000)
+
+    Prometheus(Prometheus<br/>9090) -.->|/metrics| Web
+    Prometheus -.-> RE(Redis exporter) -.-> Redis
+    Prometheus -.-> PE(Postgres exporter) -.-> DB
+    Grafana(Grafana<br/>3000) -.-> Prometheus
 ```
 
 ## Setup
@@ -44,7 +48,7 @@ graph LR
 git clone https://github.com/Molyceo12/Lab-URL-Shortener-Microservice.git
 cd Lab-URL-Shortener-Microservice
 cp .env.example .env               # fill in the values
-python -c "import secrets; print(secrets.token_urlsafe(50))"   # SECRET_KEY (32+ chars)
+python -c "import secrets; print(secrets.token_urlsafe(50))"   # SECRET_KEY (32+ chars), METRICS_TOKEN
 ```
 
 Docker, prod (Gunicorn, 3 workers):
@@ -108,7 +112,8 @@ python -m poetry run python -m pytest tests/integration
 | Swagger | http://localhost:8000/api/docs/ |
 | Admin | http://localhost:8000/admin/ |
 | Health | http://localhost:8000/health/ |
-| Grafana | http://localhost:3000 |
+| Grafana (dashboard "URL Shortener") | http://localhost:3000 |
+| Prometheus targets | http://localhost:9090/targets |
 
 ## API endpoints
 
