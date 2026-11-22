@@ -22,6 +22,12 @@ class UrlAnalytics:
     top_referrers: list[dict[str, Any]]
 
 
+def clicks_by_country(url: ShortURL) -> list[dict[str, Any]]:
+    """Clicks per country, most first, counted in SQL (one ``GROUP BY`` query)."""
+    totals = url.clicks.values("country").annotate(total=Count("id"))
+    return list(totals.order_by("-total", "country"))
+
+
 def url_analytics(url: ShortURL) -> UrlAnalytics:
     """Count the clicks of ``url`` in SQL: one ``GROUP BY`` per list."""
     per_day = list(
@@ -34,7 +40,7 @@ def url_analytics(url: ShortURL) -> UrlAnalytics:
         short_code=str(url.short_code),
         click_count=url.click_count,
         clicks_per_day=per_day,
-        clicks_by_country=url.clicks_by_country(),
+        clicks_by_country=clicks_by_country(url),
         top_referrers=list(
             url.clicks.exclude(referrer__isnull=True)
             .values("referrer")
