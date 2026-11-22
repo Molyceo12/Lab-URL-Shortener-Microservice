@@ -32,8 +32,7 @@ class ShortURL(models.Model):
     click_count = models.PositiveIntegerField(default=0)
     # Not a column: create_short_url sets it when the owner already had the URL.
     resubmitted = False
-    # Not columns: set before a save, so only redirect changes clear the cache,
-    # and a renamed alias's old key is cleared too.
+    # Not columns: set before a save to decide which cache keys to clear.
     old_alias: str | None = None
     redirect_changed = False
     tags = models.ManyToManyField(Tag, blank=True, related_name="short_urls")
