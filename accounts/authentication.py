@@ -7,9 +7,6 @@ from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework_simplejwt.exceptions import InvalidToken
 
 from accounts.services.tokens import is_revoked
-
-# The module, not the class: url_shortener.exceptions loads DRF views, which load
-# this file, so the class only exists once a request comes in.
 from url_shortener import exceptions
 
 
