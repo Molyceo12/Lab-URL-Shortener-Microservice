@@ -8,3 +8,11 @@ scrape_configs:
       credentials_file: /tmp/metrics_token
     static_configs:
       - targets: ["web:8000", "web-dev:8000"]
+
+  - job_name: redis
+    static_configs:
+      - targets: ["redis-exporter:9121"]
+
+  - job_name: postgres
+    static_configs:
+      - targets: ["postgres-exporter:9187"]
