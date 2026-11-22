@@ -68,6 +68,20 @@ def test_save_clears_code_alias_and_old_alias(
 
 
 @pytest.mark.django_db
+def test_saving_other_fields_keeps_the_cache(
+    client: Client, django_capture_on_commit_callbacks: Any
+) -> None:
+    """A new title or description doesn't change the redirect: the key stays."""
+    url = make_url()
+    client.get("/abc1234/")
+    with django_capture_on_commit_callbacks(execute=True):
+        url.title = "New title"
+        url.description = "New description"
+        url.save()
+    assert get_cached("abc1234") is not None
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize("delete", ["url", "owner"])
 def test_delete_or_cascade_clears_the_cache(
     client: Client, django_capture_on_commit_callbacks: Any, delete: str
