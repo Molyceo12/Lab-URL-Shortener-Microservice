@@ -7,7 +7,7 @@ from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework_simplejwt.exceptions import InvalidToken
 
 from accounts.services.tokens import is_revoked
-from url_shortener import exceptions
+from url_shortener.exceptions import ServiceUnavailable
 
 
 class RevocableJWTAuthentication(JWTAuthentication):
@@ -19,7 +19,7 @@ class RevocableJWTAuthentication(JWTAuthentication):
         try:
             revoked = is_revoked(token["jti"])
         except RedisError:
-            raise exceptions.ServiceUnavailable() from None
+            raise ServiceUnavailable() from None
         if revoked:
             raise InvalidToken("Token has been revoked.")
         return token
