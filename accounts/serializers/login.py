@@ -18,7 +18,6 @@ class LoginSerializer(TokenObtainPairSerializer):  # pylint: disable=abstract-me
     # Output only, so Swagger shows what login returns.
     message = serializers.CharField(read_only=True)
     access = serializers.CharField(read_only=True)
-    refresh = serializers.CharField(read_only=True)
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, str]:
         """Lowercase the email, then let simplejwt check the password.

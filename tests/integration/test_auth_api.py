@@ -86,12 +86,15 @@ def _refresh(client: Client, token: str) -> Any:
 @pytest.mark.usefixtures("user")
 @pytest.mark.parametrize("email", ["ann@example.com", "ANN@Example.com"])
 def test_login_returns_access_and_refresh_tokens(client: Client, email: str) -> None:
-    """Right password (email in any case) → both tokens."""
+    """Right password (email in any case) → access in JSON, refresh in a cookie."""
     response = _login(client, email)
     assert response.status_code == 200
     body = response.json()
     assert body["message"] == "Logged in."
-    assert set(body) == {"message", "access", "refresh"}
+    assert set(body) == {"message", "access"}
+    cookie = response.cookies["refresh"]
+    assert cookie["httponly"] is True
+    assert (cookie["samesite"], cookie["path"]) == ("Strict", "/api/v1/auth/")
 
 
 @pytest.mark.usefixtures("user")
@@ -107,19 +110,19 @@ def test_wrong_login_gets_401_with_one_message(client: Client, email: str) -> No
 
 @pytest.mark.usefixtures("user")
 def test_refresh_gives_a_new_access_token(client: Client) -> None:
-    """A refresh token from login → a new access token."""
-    refresh = _login(client).json()["refresh"]
-    response = _refresh(client, refresh)
+    """The login cookie is sent by itself: no body needed → a new access token."""
+    _login(client)
+    response = client.post("/api/v1/auth/refresh/")
     assert response.status_code == 200
     assert response.json()["message"] == "Token refreshed."
-    assert "access" in response.json()
+    assert set(response.json()) == {"message", "access"}
 
 
 @pytest.mark.usefixtures("user")
 def test_refresh_rotates_the_refresh_token(client: Client) -> None:
-    """Refreshing returns a new refresh token; the old one then gets 401."""
-    old = _login(client).json()["refresh"]
-    new = _refresh(client, old).json()["refresh"]
+    """Refreshing sets a new refresh cookie; the old token then gets 401."""
+    old = _login(client).cookies["refresh"].value
+    new = _refresh(client, old).cookies["refresh"].value
     assert new != old
     assert _refresh(client, old).status_code == 401
     assert _refresh(client, new).status_code == 200

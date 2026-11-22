@@ -115,9 +115,9 @@ python -m poetry run python -m pytest tests/integration
 | Method | Route | What it does |
 |---|---|---|
 | `POST` | `/api/v1/auth/register/` | create an account |
-| `POST` | `/api/v1/auth/login/` | get access and refresh tokens |
-| `POST` | `/api/v1/auth/refresh/` | get new access and refresh tokens (old refresh stops working) |
-| `POST` | `/api/v1/auth/logout/` | log out: both tokens stop working |
+| `POST` | `/api/v1/auth/login/` | access token in JSON, refresh token in an HttpOnly cookie |
+| `POST` | `/api/v1/auth/refresh/` | new access token; new refresh cookie (old one stops working) |
+| `POST` | `/api/v1/auth/logout/` | log out: both tokens stop working, cookie deleted |
 | `POST` | `/api/v1/account/upgrade/` | switch between Free and Premium |
 | `POST` | `/api/v1/urls/` | create a short URL |
 | `GET` | `/api/v1/urls/` | list your URLs (`?status=`, `?ordering=popular`, `?tag=`) |

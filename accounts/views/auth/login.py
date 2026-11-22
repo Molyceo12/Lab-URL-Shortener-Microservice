@@ -4,6 +4,7 @@ from drf_spectacular.utils import extend_schema
 from rest_framework_simplejwt.views import TokenObtainPairView
 
 from accounts.serializers import LoginSerializer
+from accounts.utils.mixins import RefreshCookieMixin
 from url_shortener.exceptions import ErrorSerializer
 
 
@@ -13,8 +14,8 @@ from url_shortener.exceptions import ErrorSerializer
         **dict.fromkeys([400, 401, 429, 500], ErrorSerializer),
     }
 )
-class LoginView(TokenObtainPairView):
-    """Email + password → ``access`` (5 min) and ``refresh`` (1 day) tokens.
+class LoginView(RefreshCookieMixin, TokenObtainPairView):
+    """Email + password → ``access`` (5 min) in JSON, ``refresh`` (1 day) in a cookie.
 
     5 tries per minute per IP; the 6th gets ``429``.
     """
