@@ -32,6 +32,8 @@ if len(SECRET_KEY) < 32:
     raise ImproperlyConfigured("SECRET_KEY must be at least 32 characters.")
 DEBUG = False
 ALLOWED_HOSTS: list[str] = config("ALLOWED_HOSTS", default="localhost", cast=Csv())
+# Prometheus calls the app by its Docker service name.
+ALLOWED_HOSTS += ["web", "web-dev"]
 
 INSTALLED_APPS = [
     "django.contrib.admin",
