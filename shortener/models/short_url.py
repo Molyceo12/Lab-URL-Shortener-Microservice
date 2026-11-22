@@ -17,18 +17,15 @@ class ShortURL(models.Model):
     """A long URL saved under a unique short code."""
 
     original_url = models.URLField(max_length=2048)
-    # NULL only between the insert and its ID-based code; unique also indexes it.
     short_code = models.CharField(  # noqa: DJ001
         max_length=SHORT_CODE_MAX_LENGTH, unique=True, null=True
     )
-    # null=True: many URLs have no alias, and unique allows many NULLs.
     custom_alias = models.CharField(max_length=50, unique=True, null=True, blank=True)
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="short_urls"
     )
     is_active = models.BooleanField(default=True)
     expires_at = models.DateTimeField(null=True, blank=True)
-    # The brief asks for nullable CharFields (Django's default would be "").
     title = models.CharField(max_length=200, null=True, blank=True)  # noqa: DJ001
     description = models.CharField(max_length=500, null=True, blank=True)  # noqa: DJ001
     favicon = models.CharField(max_length=2048, null=True, blank=True)  # noqa: DJ001
