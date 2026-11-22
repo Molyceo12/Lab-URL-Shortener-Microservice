@@ -1,0 +1,10 @@
+# Scrapes every 15 s; the Django target needs the METRICS_TOKEN bearer token.
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: django
+    authorization:
+      credentials_file: /tmp/metrics_token
+    static_configs:
+      - targets: ["web:8000", "web-dev:8000"]

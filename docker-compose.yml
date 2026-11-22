@@ -81,6 +81,23 @@ services:
     depends_on: *after-migrate
     command: celery -A url_shortener beat -l info -s /tmp/celerybeat-schedule
 
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    environment:
+      METRICS_TOKEN: ${METRICS_TOKEN:?set METRICS_TOKEN in .env}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        printf %s "$$METRICS_TOKEN" > /tmp/metrics_token &&
+        exec /bin/prometheus --config.file=/etc/prometheus/prometheus.yml
+        --storage.tsdb.path=/prometheus --storage.tsdb.retention.time=7d
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+
   grafana:
     image: grafana/grafana:12.1.0
     restart: unless-stopped
@@ -94,4 +111,5 @@ services:
 volumes:
   postgres_data:
   app_logs:
+  prometheus_data:
   grafana_data:
