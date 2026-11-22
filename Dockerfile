@@ -25,7 +25,8 @@ FROM python:3.12-slim AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:$PATH" \
-    DJANGO_SETTINGS_MODULE=url_shortener.settings.prod
+    DJANGO_SETTINGS_MODULE=url_shortener.settings.prod \
+    PROMETHEUS_MULTIPROC_DIR=/tmp/prometheus
 
 # Don't run as root: a break-in gets a normal user's rights only.
 RUN useradd --create-home --uid 1000 app
@@ -35,8 +36,9 @@ WORKDIR /app
 COPY --from=builder /opt/venv /opt/venv
 COPY --chown=app:app . .
 
-# The app user writes logs/app.log; the app_logs volume is mounted here.
-RUN mkdir -p /app/logs && chown app:app /app/logs
+# The app user writes logs/app.log (app_logs volume) and the metrics files: each
+# Gunicorn worker counts alone, and /metrics adds up their files.
+RUN mkdir -p /app/logs /tmp/prometheus && chown app:app /app/logs /tmp/prometheus
 
 USER app
 

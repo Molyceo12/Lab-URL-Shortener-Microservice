@@ -42,12 +42,15 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "rest_framework",
     "drf_spectacular",
+    "django_prometheus",
     "rest_framework_simplejwt.token_blacklist",
     "shortener",
     "accounts",
 ]
 
 MIDDLEWARE = [
+    # First and last: they time every request and count it by view and status.
+    "django_prometheus.middleware.PrometheusBeforeMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -55,7 +58,11 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "django_prometheus.middleware.PrometheusAfterMiddleware",
 ]
+
+# Prometheus sends it as "Authorization: Bearer <token>"; empty = /metrics refused.
+METRICS_TOKEN: str = config("METRICS_TOKEN", default="")
 
 ROOT_URLCONF = "url_shortener.urls"
 
