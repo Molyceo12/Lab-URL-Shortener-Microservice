@@ -428,7 +428,10 @@ click = ">=8.3.1,<9.0"
 click-didyoumean = ">=0.3.1"
 click-plugins = ">=1.1.1.2"
 click-repl = ">=0.4.1"
-kombu = ">=5.7.0"
+kombu = [
+    {version = ">=5.7.0"},
+    {version = "*", extras = ["redis"], optional = true, markers = "extra == \"redis\""},
+]
 python-dateutil = "2.9.0.post0"
 tzlocal = "*"
 vine = ">=5.1.0,<6.0"
@@ -1472,6 +1475,8 @@ files = [
 
 [package.dependencies]
 amqp = ">=5.4.2"
+packaging = {version = "26.3", optional = true, markers = "extra == \"redis\""}
+redis = {version = ">=6.4.0,<9.0.0", optional = true, markers = "extra == \"redis\""}
 tzdata = {version = ">=2026.2", markers = "sys_platform == \"win32\""}
 vine = "5.1.0"
 
@@ -2040,7 +2045,7 @@ version = "26.3"
 description = "Core utilities for Python packages"
 optional = false
 python-versions = ">=3.9"
-groups = ["dev"]
+groups = ["main", "dev"]
 files = [
     {file = "packaging-26.3-py3-none-any.whl", hash = "sha256:d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c"},
     {file = "packaging-26.3.tar.gz", hash = "sha256:94edc256424af38762eb31306eed28beb9f0efc50a8837492c9d6fd6004aed79"},
@@ -3376,4 +3381,4 @@ propcache = ">=0.2.1"
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11,<4.0"
-content-hash = "b9ff1a58b82e4b7e6b68528944331d9a30f0436173fe391592cdfa27ee329701"
+content-hash = "9e85d7d8600dc403b3f4371f0938f9118bcf74e03d044077d2eafe02be7dde35"
