@@ -3,18 +3,17 @@
 from typing import Any
 
 from django.conf import settings
-from rest_framework import generics
 from rest_framework.request import Request
 from rest_framework_simplejwt.settings import api_settings
 
 from accounts.utils.mixins.read_cookie import COOKIE
 
 
-class SetRefreshCookieMixin(generics.GenericAPIView[Any]):
+class SetRefreshCookieMixin:
     """Moves ``refresh`` from a successful response's JSON into the cookie."""
 
     def finalize_response(
-        self, request: Request, response: Any, *args: Any, **kwargs: Any
+        self: Any, request: Request, response: Any, *args: Any, **kwargs: Any
     ) -> Any:
         """Only on 200: on errors ``refresh`` is a field error, not a token."""
         ok = response.status_code == 200
@@ -28,4 +27,5 @@ class SetRefreshCookieMixin(generics.GenericAPIView[Any]):
                 secure=settings.SESSION_COOKIE_SECURE,
                 **COOKIE,
             )
-        return super().finalize_response(request, response, *args, **kwargs)
+        view: Any = super()
+        return view.finalize_response(request, response, *args, **kwargs)
