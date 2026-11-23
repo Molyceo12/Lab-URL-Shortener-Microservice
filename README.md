@@ -29,8 +29,8 @@ graph LR
     Redirect -->|click task| Redis
     Health --> DB & Redis
 
-    Redis --> Worker(Celery worker)
-    Beat(Celery beat) -->|nightly archive| Redis
+    Redis --> Worker(Celery worker + beat)
+    Worker -->|nightly archive| Redis
     Worker --> DB
 
     Web -.-> Log[/logs/app.log/]
@@ -86,8 +86,7 @@ docker compose up -d redis
 python -m poetry run python manage.py migrate
 python -m poetry run python manage.py seed_dev
 python -m poetry run python manage.py runserver
-python -m poetry run celery -A url_shortener worker -l info --pool=solo
-python -m poetry run celery -A url_shortener beat -l info
+python -m poetry run celery -A url_shortener worker -B -l info --pool=solo
 ```
 
 Pre-commit hooks (ruff, Black, pylint, mypy):

@@ -1,5 +1,5 @@
 # `--profile prod` runs web (the image's CMD), `--profile dev` runs web-dev.
-# `migrate` runs once first; web, worker and beat wait for it.
+# `migrate` runs once first; web and worker (with beat inside) wait for it.
 x-app-env: &app-env
   DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
 
@@ -72,12 +72,7 @@ services:
   worker:
     <<: *base
     depends_on: *after-migrate
-    command: celery -A url_shortener worker -l info
-
-  beat:
-    <<: *base
-    depends_on: *after-migrate
-    command: celery -A url_shortener beat -l info -s /tmp/celerybeat-schedule
+    command: celery -A url_shortener worker -B -l info -s /tmp/celerybeat-schedule
 
   prometheus:
     image: prom/prometheus:v3.5.0
