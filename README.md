@@ -77,21 +77,10 @@ docker compose down                   # stop
 docker compose down -v                # stop and delete data
 ```
 
-Without Docker:
-
-```bash
-python -m pip install poetry
-python -m poetry install
-docker compose up -d redis
-python -m poetry run python manage.py migrate
-python -m poetry run python manage.py seed_dev
-python -m poetry run python manage.py runserver
-DJANGO_SETTINGS_MODULE=url_shortener.settings.dev python -m poetry run celery -A url_shortener worker -B -l info --pool=solo
-```
-
 Pre-commit hooks (ruff, Black, pylint, mypy):
 
 ```bash
+python -m pip install poetry && python -m poetry install   # tools for hooks and tests
 python -m poetry run pre-commit install           # run on every commit
 python -m poetry run pre-commit run --all-files   # run now
 ```
