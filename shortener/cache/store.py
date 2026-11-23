@@ -2,8 +2,8 @@
 
 from django.core.cache import cache
 
+from shortener.cache.keys import CachedURL, cache_key, ttl_for
 from shortener.models import ShortURL
-from shortener.services.cache.keys import CachedURL, cache_key, ttl_for
 
 
 def get_cached(value: str) -> CachedURL | None:

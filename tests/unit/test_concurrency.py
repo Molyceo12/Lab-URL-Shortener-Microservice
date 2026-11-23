@@ -9,9 +9,9 @@ from rest_framework_simplejwt.tokens import AccessToken
 
 from accounts.models import User
 from accounts.services.tokens import revoke_access
+from shortener.cache import get_cached
 from shortener.models import Click
 from shortener.services.analytics import url_analytics
-from shortener.services.cache import get_cached
 from tests.helpers import make_url
 from url_shortener.concurrency import run_together
 

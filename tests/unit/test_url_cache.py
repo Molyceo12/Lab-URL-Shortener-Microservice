@@ -6,14 +6,14 @@ from typing import Any
 import pytest
 from django.utils import timezone
 
-from shortener.models import ShortURL
-from shortener.services.cache import (
+from shortener.cache import (
     MAX_TTL,
     forget_url,
     get_cached,
     set_cached,
     ttl_for,
 )
+from shortener.models import ShortURL
 from tests.helpers import make_url
 
 

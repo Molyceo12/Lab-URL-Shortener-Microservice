@@ -3,7 +3,7 @@
 from django.core.cache import cache
 from django.db import transaction
 
-from shortener.services.cache.keys import cache_key
+from shortener.cache.keys import cache_key
 
 
 def forget(*values: str | None) -> None:

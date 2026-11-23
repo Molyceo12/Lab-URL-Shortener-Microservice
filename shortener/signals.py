@@ -9,8 +9,8 @@ from typing import Any
 from django.db.models.signals import post_delete, post_save, pre_save
 from django.dispatch import receiver
 
+from shortener.cache import forget_url
 from shortener.models import ShortURL
-from shortener.services.cache import forget_url
 
 # Only these change where or whether a redirect goes; title, tags... don't.
 REDIRECT_FIELDS = ("original_url", "custom_alias", "is_active", "expires_at")

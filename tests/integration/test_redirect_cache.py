@@ -7,7 +7,7 @@ from django.db import connection
 from django.test import Client
 from django.test.utils import CaptureQueriesContext
 
-from shortener.services.cache import get_cached
+from shortener.cache import get_cached
 from tests.helpers import make_url
 
 

@@ -7,8 +7,8 @@ from django.db.models import Q
 from rest_framework.exceptions import NotFound
 from rest_framework.request import Request
 
+from shortener.cache import CachedURL, get_cached, set_cached
 from shortener.models import ShortURL
-from shortener.services.cache import CachedURL, get_cached, set_cached
 from shortener.services.clicks import click_details
 from shortener.tasks import track_click_task
 from url_shortener.concurrency import run_together
