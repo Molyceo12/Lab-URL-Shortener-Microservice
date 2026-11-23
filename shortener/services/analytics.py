@@ -7,7 +7,7 @@ from django.db.models import Count
 from django.db.models.functions import TruncDate
 
 from shortener.models import ShortURL
-from url_shortener.concurrency import run_together
+from url_shortener.utils.concurrency import run_together
 
 TOP_REFERRERS = 10
 

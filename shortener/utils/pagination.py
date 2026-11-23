@@ -7,7 +7,7 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 
 from shortener.utils.messages import SHORT_URL_MESSAGES
-from url_shortener.concurrency import run_together
+from url_shortener.utils.concurrency import run_together
 
 # The stubs make Paginator generic; the real class can't take [Any].
 if TYPE_CHECKING:

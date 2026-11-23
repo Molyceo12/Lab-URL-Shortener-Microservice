@@ -13,7 +13,7 @@ from shortener.cache import get_cached
 from shortener.models import Click
 from shortener.services.analytics import url_analytics
 from tests.helpers import make_url
-from url_shortener.concurrency import run_together
+from url_shortener.utils.concurrency import run_together
 
 
 def test_results_keep_the_order_and_use_other_threads() -> None:

@@ -2,7 +2,7 @@
 
 import pytest
 
-from url_shortener.throttles import ScopedMinutesThrottle
+from url_shortener.utils.throttles import ScopedMinutesThrottle
 
 
 @pytest.mark.parametrize(

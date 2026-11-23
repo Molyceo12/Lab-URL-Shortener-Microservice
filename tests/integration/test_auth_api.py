@@ -9,7 +9,7 @@ from rest_framework.exceptions import ValidationError
 from accounts.models import User
 from accounts.serializers import RegisterSerializer
 from tests.helpers import make_url
-from url_shortener.throttles import ScopedMinutesThrottle
+from url_shortener.utils.throttles import ScopedMinutesThrottle
 
 pytestmark = pytest.mark.django_db
 

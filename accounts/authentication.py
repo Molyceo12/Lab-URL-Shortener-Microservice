@@ -8,8 +8,8 @@ from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework_simplejwt.exceptions import InvalidToken
 
 from accounts.services.tokens import is_revoked
-from url_shortener.concurrency import run_together
 from url_shortener.exceptions import ServiceUnavailable
+from url_shortener.utils.concurrency import run_together
 
 
 def check_not_revoked(token: Any) -> None:

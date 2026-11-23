@@ -12,8 +12,8 @@ from shortener.cache import CachedURL, get_cached, set_cached
 from shortener.models import ShortURL
 from shortener.services.clicks import ClickDetails
 from shortener.tasks import track_click_task
-from url_shortener.concurrency import run_together
 from url_shortener.exceptions import Gone
+from url_shortener.utils.concurrency import run_together
 
 
 def _from_database(value: str) -> ShortURL:

@@ -13,7 +13,7 @@ from shortener.validations.alias import check_alias_format, check_alias_free
 from shortener.validations.expiry import check_future
 from shortener.validations.tier import check_alias_allowed
 from shortener.validations.url import check_not_duplicate, check_public_url
-from url_shortener.concurrency import run_together
+from url_shortener.utils.concurrency import run_together
 
 
 class ShortURLSerializer(serializers.ModelSerializer[ShortURL]):
