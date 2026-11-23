@@ -33,12 +33,12 @@ def compare_redirect_fields(instance: ShortURL, **_: Any) -> None:
 
 @receiver(post_save, sender=ShortURL)
 def forget_saved(instance: ShortURL, **_: Any) -> None:
-    """A redirect field changed: drop its keys (and the old alias)."""
+    """A redirect field changed: drop the code's key and the saved alias's key."""
     if instance.redirect_changed:
-        forget_url(instance, instance.old_alias)
+        forget_url(instance.short_code, instance.old_alias)
 
 
 @receiver(post_delete, sender=ShortURL)
 def forget_deleted(instance: ShortURL, **_: Any) -> None:
     """The row is gone: drop its keys."""
-    forget_url(instance)
+    forget_url(instance.short_code, instance.custom_alias)

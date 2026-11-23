@@ -43,13 +43,13 @@ def test_expired_url_is_not_cached() -> None:
 
 
 @pytest.mark.django_db
-def test_forget_url_clears_code_alias_and_old_alias(
+def test_forget_url_clears_code_and_alias(
     django_capture_on_commit_callbacks: Any,
 ) -> None:
-    """All three keys go once the transaction commits."""
-    url = make_url(custom_alias="new")
-    for value in ("abc1234", "new", "old"):
+    """Both keys go once the transaction commits."""
+    url = make_url(custom_alias="old")
+    for value in ("abc1234", "old"):
         set_cached(value, url)
     with django_capture_on_commit_callbacks(execute=True):
-        forget_url(url, old_alias="old")
-    assert [get_cached(value) for value in ("abc1234", "new", "old")] == [None] * 3
+        forget_url("abc1234", "old")
+    assert [get_cached(value) for value in ("abc1234", "old")] == [None] * 2
