@@ -74,3 +74,14 @@ def test_login_check_and_user_lookup_in_threads(client: Client, me: User) -> Non
     assert client.get("/api/v1/urls/").status_code == 200
     revoke_access(token)
     assert client.get("/api/v1/urls/").status_code == 401
+
+
+@pytest.mark.django_db(transaction=True)
+def test_page_count_and_rows_in_threads(auth_client: Client) -> None:
+    """Count and rows come back together; a page past the end is still 404."""
+    for number in range(3):
+        make_url(f"code{number:03}")
+    body = auth_client.get("/api/v1/urls/").json()
+    assert body["count"] == 3
+    assert len(body["results"]) == 3
+    assert auth_client.get("/api/v1/urls/?page=2").status_code == 404
