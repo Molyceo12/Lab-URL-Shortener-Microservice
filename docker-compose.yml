@@ -1,4 +1,4 @@
-# `--profile prod` runs web (the image's CMD), `--profile dev` runs web-dev.
+# `--profile prod` runs web + worker, `--profile dev` runs web-dev + worker-dev.
 # `migrate` runs once first; web and worker (with beat inside) wait for it.
 x-app-env: &app-env
   DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
@@ -69,10 +69,18 @@ services:
     profiles: ["dev"]
     command: gunicorn "url_shortener.factory:create_app('dev')" --bind 0.0.0.0:8000 --reload
 
-  worker:
+  worker: &worker
     <<: *base
+    profiles: ["prod"]
     depends_on: *after-migrate
     command: celery -A url_shortener worker -B -l info -s /tmp/celerybeat-schedule
+
+  worker-dev:
+    <<: *worker
+    profiles: ["dev"]
+    environment:
+      <<: *app-env
+      DJANGO_SETTINGS_MODULE: url_shortener.settings.dev
 
   prometheus:
     image: prom/prometheus:v3.5.0
