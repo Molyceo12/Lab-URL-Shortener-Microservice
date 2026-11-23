@@ -15,6 +15,8 @@ from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from url_shortener.concurrency import run_together
+
 logger = logging.getLogger(__name__)
 
 
@@ -42,7 +44,8 @@ def check_redis() -> bool:
 
 def health_report() -> tuple[dict[str, str], bool]:
     """``{"database": "ok"|"down", "redis": "ok"|"down"}`` and whether all are ok."""
-    checks = {"database": check_database(), "redis": check_redis()}
+    database, redis = run_together(check_database, check_redis)
+    checks = {"database": database, "redis": redis}
     report = {name: "ok" if up else "down" for name, up in checks.items()}
     healthy = all(checks.values())
     if not healthy:
