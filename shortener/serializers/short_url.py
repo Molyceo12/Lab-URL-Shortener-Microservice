@@ -13,6 +13,7 @@ from shortener.validations.alias import check_alias_format, check_alias_free
 from shortener.validations.expiry import check_future
 from shortener.validations.tier import check_alias_allowed
 from shortener.validations.url import check_not_duplicate, check_public_url
+from url_shortener.concurrency import run_together
 
 
 class ShortURLSerializer(serializers.ModelSerializer[ShortURL]):
@@ -101,8 +102,10 @@ class ShortURLSerializer(serializers.ModelSerializer[ShortURL]):
         user = self.context["request"].user
         alias = attrs.get("custom_alias")
         check_alias_allowed(user, self.instance, alias)
-        check_alias_free(alias, self.instance, {**attrs, "owner": user})
-        check_not_duplicate(self.instance, attrs.get("original_url"))
+        run_together(
+            lambda: check_alias_free(alias, self.instance, {**attrs, "owner": user}),
+            lambda: check_not_duplicate(self.instance, attrs.get("original_url")),
+        )
         return attrs
 
     def create(self, validated_data: dict[str, Any]) -> ShortURL:

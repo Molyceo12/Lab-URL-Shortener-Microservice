@@ -1,5 +1,8 @@
 """Follow a short URL: Redis first, the database on a miss; the click goes to Celery."""
 
+from collections.abc import Callable
+from typing import Any
+
 from django.db.models import Q
 from rest_framework.exceptions import NotFound
 from rest_framework.request import Request
@@ -8,31 +11,35 @@ from shortener.models import ShortURL
 from shortener.services.cache import CachedURL, get_cached, set_cached
 from shortener.services.clicks import click_details
 from shortener.tasks import track_click_task
+from url_shortener.concurrency import run_together
 from url_shortener.exceptions import Gone
 
 
-def _from_database(value: str) -> CachedURL:
-    """Look the code or alias up in the database and cache it.
-
-    Unknown or switched off → 404, expired → 410; those are never cached.
-    """
-    short_url = ShortURL.objects.filter(
+def _from_database(value: str) -> ShortURL:
+    """The live URL for a code or alias: unknown or off → 404, expired → 410."""
+    short_url: ShortURL | None = ShortURL.objects.filter(
         Q(short_code=value) | Q(custom_alias=value)
     ).first()
     if short_url is None or not short_url.is_active:
         raise NotFound("Short code not found.")
     if short_url.is_expired:
         raise Gone("This short URL has expired.")
-    set_cached(value, short_url)
-    return {"id": short_url.pk, "original_url": str(short_url.original_url)}
+    return short_url
 
 
 def follow(value: str, request: Request) -> str:
     """The original URL for a code or alias; the click is queued, not awaited.
 
-    A cached URL is active and not expired: its key dies at ``expires_at`` and
-    is deleted on every change.
+    On a miss, caching and queuing the click both wait on Redis, so they run together.
     """
-    url = get_cached(value) or _from_database(value)
-    track_click_task.delay(url["id"], **click_details(request))
+    url: CachedURL | None = get_cached(value)
+    details = click_details(request)
+    jobs: list[Callable[[], Any]] = []
+    if url is None:
+        short_url = _from_database(value)
+        url = {"id": short_url.pk, "original_url": str(short_url.original_url)}
+        jobs.append(lambda: set_cached(value, short_url))
+    url_id = url["id"]
+    jobs.append(lambda: track_click_task.delay(url_id, **details))
+    run_together(*jobs)
     return url["original_url"]
