@@ -12,10 +12,7 @@ from shortener.services.clicks import record_click
 logger = logging.getLogger(__name__)
 
 
-# Celery ships no type hints, so mypy can't check the decorator.
-@shared_task(  # type: ignore[untyped-decorator]
-    autoretry_for=(OperationalError,), retry_backoff=True, max_retries=3
-)
+@shared_task(autoretry_for=(OperationalError,), retry_backoff=True, max_retries=3)
 def track_click_task(
     url_id: int, ip_address: str | None, user_agent: str, referrer: str | None
 ) -> None:
@@ -30,7 +27,7 @@ def track_click_task(
         logger.warning("Click dropped: url_id=%s no longer exists", url_id)
 
 
-@shared_task  # type: ignore[untyped-decorator]
+@shared_task
 def archive_expired_urls() -> int:
     """Switch off every active URL whose expiry has passed (Beat runs it nightly).
 
