@@ -11,7 +11,7 @@ from shortener.utils.messages import ALIAS_TAKEN
 from url_shortener.exceptions import Conflict
 
 # Routes that live at the top level, so an alias can't take their place.
-RESERVED_ALIASES = {"api", "admin", "health"}
+RESERVED_ALIASES = {"api", "admin", "health", "metrics"}
 
 
 def check_alias_format(value: str | None) -> None:
