@@ -17,12 +17,10 @@ REDIRECT_FIELDS = ("original_url", "custom_alias", "is_active", "expires_at")
 
 
 @receiver(pre_save, sender=ShortURL)
-def compare_redirect_fields(instance: ShortURL, update_fields: Any, **_: Any) -> None:
+def compare_redirect_fields(instance: ShortURL, **_: Any) -> None:
     """Read the saved row first: did a redirect field change, and what was the alias?"""
     instance.redirect_changed = False
-    if instance.pk is None or (
-        update_fields and not set(update_fields) & set(REDIRECT_FIELDS)
-    ):
+    if instance.pk is None:
         return
     old = ShortURL.objects.filter(pk=instance.pk).values(*REDIRECT_FIELDS).first()
     if old is None:
