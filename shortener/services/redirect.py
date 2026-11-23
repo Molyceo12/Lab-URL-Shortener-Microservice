@@ -1,6 +1,7 @@
 """Follow a short URL: Redis first, the database on a miss; the click goes to Celery."""
 
 from collections.abc import Callable
+from dataclasses import asdict
 from typing import Any
 
 from django.db.models import Q
@@ -9,7 +10,7 @@ from rest_framework.request import Request
 
 from shortener.cache import CachedURL, get_cached, set_cached
 from shortener.models import ShortURL
-from shortener.services.clicks import click_details
+from shortener.services.clicks import ClickDetails
 from shortener.tasks import track_click_task
 from url_shortener.concurrency import run_together
 from url_shortener.exceptions import Gone
@@ -33,13 +34,13 @@ def shorturl_redirect(value: str, request: Request) -> str:
     On a miss, caching and queuing the click both wait on Redis, so they run together.
     """
     url: CachedURL | None = get_cached(value)
-    details = click_details(request)
+    details = ClickDetails.from_request(request)
     jobs: list[Callable[[], Any]] = []
     if url is None:
         short_url = _from_database(value)
         url = {"id": short_url.pk, "original_url": str(short_url.original_url)}
         jobs.append(lambda: set_cached(value, short_url))
     url_id = url["id"]
-    jobs.append(lambda: track_click_task.delay(url_id, **details))
+    jobs.append(lambda: track_click_task.delay(url_id, **asdict(details)))
     run_together(*jobs)
     return url["original_url"]

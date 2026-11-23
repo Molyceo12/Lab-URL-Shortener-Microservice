@@ -1,7 +1,7 @@
 """Record a visit to a short URL."""
 
 import logging
-from typing import TypedDict
+from dataclasses import dataclass
 
 from django.db import transaction
 from django.db.models import F
@@ -13,25 +13,22 @@ from shortener.services.geo import locate
 logger = logging.getLogger(__name__)
 
 
-class ClickDetails(TypedDict):
+@dataclass(frozen=True)
+class ClickDetails:
     """Plain values from the request: a Celery task can't take the request."""
 
     ip_address: str | None
     user_agent: str
     referrer: str | None
 
-
-def click_details(request: Request) -> ClickDetails:
-    """The visitor's IP, user agent and referrer.
-
-    The IP comes from ``REMOTE_ADDR`` only: ``X-Forwarded-For`` is sent by the
-    client, so it can be faked.
-    """
-    return {
-        "ip_address": request.META.get("REMOTE_ADDR") or None,
-        "user_agent": request.META.get("HTTP_USER_AGENT", ""),
-        "referrer": (request.META.get("HTTP_REFERER") or "")[:2048] or None,
-    }
+    @classmethod
+    def from_request(cls, request: Request) -> "ClickDetails":
+        """The IP comes from ``REMOTE_ADDR`` only: ``X-Forwarded-For`` can be faked."""
+        return cls(
+            ip_address=request.META.get("REMOTE_ADDR") or None,
+            user_agent=request.META.get("HTTP_USER_AGENT", ""),
+            referrer=(request.META.get("HTTP_REFERER") or "")[:2048] or None,
+        )
 
 
 @transaction.atomic
