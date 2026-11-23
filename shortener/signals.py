@@ -1,7 +1,7 @@
 """Clear a short URL's cache keys when a change affects its redirect.
 
 Signals catch every ``save()`` / ``delete()``: the API, admin, cascades, the shell.
-Bulk ``.update()`` / ``.delete()`` skip them and must call ``forget_urls``.
+Bulk ``.update()`` / ``.delete()`` skip them and must clear the keys themselves.
 """
 
 from typing import Any

@@ -3,11 +3,10 @@
 import logging
 
 from celery import shared_task
-from django.db import IntegrityError, OperationalError, transaction
+from django.db import IntegrityError, OperationalError
 from django.utils import timezone
 
 from shortener.models import ShortURL
-from shortener.services.cache import forget_urls
 from shortener.services.clicks import record_click
 
 logger = logging.getLogger(__name__)
@@ -35,13 +34,10 @@ def track_click_task(
 def archive_expired_urls() -> int:
     """Switch off every active URL whose expiry has passed (Beat runs it nightly).
 
-    The rows stay, with their clicks; only ``is_active`` changes.
+    The rows stay, with their clicks; only ``is_active`` changes. Their cache keys
+    already died at ``expires_at`` (see ``ttl_for``).
     """
-    with transaction.atomic():
-        expired = ShortURL.objects.filter(
-            is_active=True, expires_at__lte=timezone.now()
-        )
-        forget_urls(expired)
-        count = expired.update(is_active=False)
+    expired = ShortURL.objects.filter(is_active=True, expires_at__lte=timezone.now())
+    count = expired.update(is_active=False)
     logger.info("Archived %s expired short URLs", count)
     return count

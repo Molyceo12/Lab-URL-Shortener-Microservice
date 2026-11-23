@@ -10,7 +10,6 @@ from shortener.models import ShortURL
 from shortener.services.cache import (
     MAX_TTL,
     forget_url,
-    forget_urls,
     get_cached,
     set_cached,
     ttl_for,
@@ -54,14 +53,3 @@ def test_forget_url_clears_code_alias_and_old_alias(
     with django_capture_on_commit_callbacks(execute=True):
         forget_url(url, old_alias="old")
     assert [get_cached(value) for value in ("abc1234", "new", "old")] == [None] * 3
-
-
-@pytest.mark.django_db
-def test_forget_urls_clears_every_row(django_capture_on_commit_callbacks: Any) -> None:
-    """Codes and aliases of every URL in the queryset are forgotten."""
-    urls = [make_url("aaa1111", custom_alias="a"), make_url("bbb2222")]
-    for value, url in (("aaa1111", urls[0]), ("a", urls[0]), ("bbb2222", urls[1])):
-        set_cached(value, url)
-    with django_capture_on_commit_callbacks(execute=True):
-        forget_urls(ShortURL.objects.all())
-    assert [get_cached(value) for value in ("aaa1111", "a", "bbb2222")] == [None] * 3
