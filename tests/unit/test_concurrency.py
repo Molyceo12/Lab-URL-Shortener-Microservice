@@ -5,7 +5,10 @@ import threading
 import pytest
 from django.db import transaction
 from django.test import Client
+from rest_framework_simplejwt.tokens import AccessToken
 
+from accounts.models import User
+from accounts.services.tokens import revoke_access
 from shortener.models import Click
 from shortener.services.analytics import url_analytics
 from shortener.services.cache import get_cached
@@ -61,3 +64,13 @@ def test_redirect_miss_caches_and_records_the_click(client: Client) -> None:
     assert get_cached("abc1234") == {"id": url.pk, "original_url": url.original_url}
     url.refresh_from_db()
     assert url.click_count == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_login_check_and_user_lookup_in_threads(client: Client, me: User) -> None:
+    """Live token → 200; once revoked → 401, even with the lookup in a thread."""
+    token = AccessToken.for_user(me)
+    client.defaults["HTTP_AUTHORIZATION"] = f"Bearer {token}"
+    assert client.get("/api/v1/urls/").status_code == 200
+    revoke_access(token)
+    assert client.get("/api/v1/urls/").status_code == 401
