@@ -27,7 +27,7 @@ def _from_database(value: str) -> ShortURL:
     return short_url
 
 
-def follow(value: str, request: Request) -> str:
+def shorturl_redirect(value: str, request: Request) -> str:
     """The original URL for a code or alias; the click is queued, not awaited.
 
     On a miss, caching and queuing the click both wait on Redis, so they run together.
