@@ -15,7 +15,7 @@ from url_shortener.exceptions import ErrorSerializer
     }
 )
 class LoginView(SetTokenCookiesMixin, TokenObtainPairView):
-    """Email + password → ``access`` (5 min) in JSON and both tokens in cookies.
+    """Email + password → ``access`` (5 min) and ``refresh`` (1 day) cookies.
 
     5 tries per minute per IP; the 6th gets ``429``.
     """

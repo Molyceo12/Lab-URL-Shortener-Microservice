@@ -86,17 +86,15 @@ def _refresh(client: Client, token: str) -> Any:
 @pytest.mark.usefixtures("user")
 @pytest.mark.parametrize("email", ["ann@example.com", "ANN@Example.com"])
 def test_login_returns_access_and_refresh_tokens(client: Client, email: str) -> None:
-    """Right password (email in any case) → access in JSON, refresh in a cookie."""
+    """Right password (email in any case) → both tokens in cookies, none in JSON."""
     response = _login(client, email)
     assert response.status_code == 200
-    body = response.json()
-    assert body["message"] == "Logged in."
-    assert set(body) == {"message", "access"}
+    assert response.json() == {"message": "Logged in."}
     cookie = response.cookies["refresh"]
     assert cookie["httponly"] is True
     assert (cookie["samesite"], cookie["path"]) == ("Strict", "/api/v1/auth/")
     access = response.cookies["access"]
-    assert access.value == body["access"]
+    assert access.value
     assert (access["httponly"], access["samesite"], access["path"]) == (
         True,
         "Strict",
@@ -120,7 +118,7 @@ def test_refresh_replaces_the_access_cookie(client: Client) -> None:
     client.cookies["access"] = "expired"
     assert client.get("/api/v1/urls/").status_code == 401
     response = client.post("/api/v1/auth/refresh/")
-    assert response.cookies["access"].value == response.json()["access"]
+    assert response.cookies["access"].value != "expired"
     assert client.get("/api/v1/urls/").status_code == 200
 
 
@@ -137,12 +135,12 @@ def test_wrong_login_gets_401_with_one_message(client: Client, email: str) -> No
 
 @pytest.mark.usefixtures("user")
 def test_refresh_gives_a_new_access_token(client: Client) -> None:
-    """The login cookie is sent by itself: no body needed → a new access token."""
+    """The login cookie is sent by itself: no body needed → a new access cookie."""
     _login(client)
     response = client.post("/api/v1/auth/refresh/")
     assert response.status_code == 200
-    assert response.json()["message"] == "Token refreshed."
-    assert set(response.json()) == {"message", "access"}
+    assert response.json() == {"message": "Token refreshed."}
+    assert response.cookies["access"].value
 
 
 @pytest.mark.usefixtures("user")

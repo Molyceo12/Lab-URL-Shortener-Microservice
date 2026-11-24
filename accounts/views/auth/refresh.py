@@ -15,6 +15,6 @@ from url_shortener.exceptions import ErrorSerializer
     }
 )
 class RefreshView(ReadRefreshCookieMixin, SetTokenCookiesMixin, TokenRefreshView):
-    """A ``refresh`` token → a new ``access`` token."""
+    """A ``refresh`` token → new ``access`` and ``refresh`` cookies."""
 
     serializer_class = RefreshSerializer
