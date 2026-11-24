@@ -107,9 +107,9 @@ python -m poetry run python -m pytest tests/integration
 | Method | Route | What it does |
 |---|---|---|
 | `POST` | `/api/v1/auth/register/` | create an account |
-| `POST` | `/api/v1/auth/login/` | access token in JSON, refresh token in an HttpOnly cookie |
-| `POST` | `/api/v1/auth/refresh/` | new access token; new refresh cookie (old one stops working) |
-| `POST` | `/api/v1/auth/logout/` | log out: both tokens stop working, cookie deleted |
+| `POST` | `/api/v1/auth/login/` | access token in JSON and an HttpOnly cookie, refresh token in an HttpOnly cookie |
+| `POST` | `/api/v1/auth/refresh/` | new access cookie replaces the expired one; new refresh cookie (old one stops working) |
+| `POST` | `/api/v1/auth/logout/` | log out: both tokens stop working, both cookies deleted |
 | `POST` | `/api/v1/account/upgrade/` | switch between Free and Premium |
 | `POST` | `/api/v1/urls/` | create a short URL |
 | `GET` | `/api/v1/urls/` | list your URLs (`?status=`, `?ordering=popular`, `?tag=`) |
@@ -119,3 +119,8 @@ python -m poetry run python -m pytest tests/integration
 | `GET` | `/api/v1/analytics/<short_code>/` | analytics (Premium) |
 | `GET` | `/<short_code or alias>/` | redirect |
 | `GET` | `/health/` | database and Redis status |
+
+After login the browser sends the `access` cookie with every request, Swagger
+included, so no **Authorize** step is needed. A `Bearer` header still works and
+wins over the cookie. When the access token expires (401), call
+`/api/v1/auth/refresh/`.

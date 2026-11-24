@@ -1,4 +1,4 @@
-"""JWT auth that also refuses access tokens revoked at logout."""
+"""JWT auth from the header or the ``access`` cookie; refuses revoked tokens."""
 
 from typing import Any
 
@@ -8,6 +8,7 @@ from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework_simplejwt.exceptions import InvalidToken
 
 from accounts.services.tokens import is_revoked
+from accounts.utils.cookies import ACCESS_COOKIE
 from url_shortener.exceptions import ServiceUnavailable
 from url_shortener.utils.concurrency import run_together
 
@@ -26,9 +27,13 @@ class RevocableJWTAuthentication(JWTAuthentication):
     """simplejwt's checks; then the Redis check and the user lookup run together."""
 
     def authenticate(self, request: Request) -> tuple[Any, Any] | None:
-        """Both only need the checked token; the revoked error wins over the user's."""
+        """Header first, else the ``access`` cookie; the revoked error wins."""
         header = self.get_header(request)
-        raw_token = None if header is None else self.get_raw_token(header)
+        if header is None:
+            cookie = request.COOKIES.get(ACCESS_COOKIE["key"])
+            raw_token = cookie.encode() if cookie else None
+        else:
+            raw_token = self.get_raw_token(header)
         if raw_token is None:
             return None
         token = self.get_validated_token(raw_token)

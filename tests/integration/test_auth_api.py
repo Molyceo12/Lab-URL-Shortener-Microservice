@@ -95,6 +95,33 @@ def test_login_returns_access_and_refresh_tokens(client: Client, email: str) -> 
     cookie = response.cookies["refresh"]
     assert cookie["httponly"] is True
     assert (cookie["samesite"], cookie["path"]) == ("Strict", "/api/v1/auth/")
+    access = response.cookies["access"]
+    assert access.value == body["access"]
+    assert (access["httponly"], access["samesite"], access["path"]) == (
+        True,
+        "Strict",
+        "/",
+    )
+    assert access["max-age"] == 300
+
+
+@pytest.mark.usefixtures("user")
+def test_access_cookie_logs_requests_in(client: Client) -> None:
+    """No header: the browser's ``access`` cookie is enough, as in Swagger."""
+    assert client.get("/api/v1/urls/").status_code == 401
+    _login(client)
+    assert client.get("/api/v1/urls/").status_code == 200
+
+
+@pytest.mark.usefixtures("user")
+def test_refresh_replaces_the_access_cookie(client: Client) -> None:
+    """An expired access cookie is overwritten by the refreshed token."""
+    _login(client)
+    client.cookies["access"] = "expired"
+    assert client.get("/api/v1/urls/").status_code == 401
+    response = client.post("/api/v1/auth/refresh/")
+    assert response.cookies["access"].value == response.json()["access"]
+    assert client.get("/api/v1/urls/").status_code == 200
 
 
 @pytest.mark.usefixtures("user")

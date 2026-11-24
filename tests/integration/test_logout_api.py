@@ -99,12 +99,13 @@ def test_redis_down_gets_503_and_changes_nothing(
     assert _refresh(client, refresh) == 200
 
 
-def test_logout_reads_and_deletes_the_refresh_cookie(client: Client, me: User) -> None:
-    """No body: the refresh token comes from the cookie, which is then deleted."""
+def test_logout_reads_and_deletes_the_cookies(client: Client, me: User) -> None:
+    """No body or header: both tokens come from cookies, which are then deleted."""
     refresh = RefreshToken.for_user(me)
     client.cookies["refresh"] = str(refresh)
-    access = refresh.access_token
-    response = client.post(LOGOUT, HTTP_AUTHORIZATION=f"Bearer {access}")
+    client.cookies["access"] = str(refresh.access_token)
+    response = client.post(LOGOUT)
     assert response.status_code == 200
     assert response.cookies["refresh"].value == ""
+    assert response.cookies["access"].value == ""
     assert _refresh(client, refresh) == 401

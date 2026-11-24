@@ -4,7 +4,7 @@ from drf_spectacular.utils import extend_schema
 from rest_framework_simplejwt.views import TokenRefreshView
 
 from accounts.serializers import RefreshSerializer
-from accounts.utils.mixins import ReadRefreshCookieMixin, SetRefreshCookieMixin
+from accounts.utils.mixins import ReadRefreshCookieMixin, SetTokenCookiesMixin
 from url_shortener.exceptions import ErrorSerializer
 
 
@@ -14,7 +14,7 @@ from url_shortener.exceptions import ErrorSerializer
         **dict.fromkeys([400, 401, 500], ErrorSerializer),
     }
 )
-class RefreshView(ReadRefreshCookieMixin, SetRefreshCookieMixin, TokenRefreshView):
+class RefreshView(ReadRefreshCookieMixin, SetTokenCookiesMixin, TokenRefreshView):
     """A ``refresh`` token → a new ``access`` token."""
 
     serializer_class = RefreshSerializer
