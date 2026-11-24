@@ -46,6 +46,12 @@ def test_schema_lists_every_endpoint_with_its_codes(
     assert set(paths[path][method]["responses"]) == codes
 
 
+@pytest.mark.parametrize("path", ["/api/v1/auth/refresh/", "/api/v1/auth/logout/"])
+def test_cookie_endpoints_ask_for_no_body(paths: dict[str, Any], path: str) -> None:
+    """The refresh token comes from its cookie, so Swagger shows no body."""
+    assert "requestBody" not in paths[path]["post"]
+
+
 def test_list_documents_its_filters(paths: dict[str, Any]) -> None:
     """``?status=`` and ``?ordering=`` show up in Swagger."""
     names = {param["name"] for param in paths["/api/v1/urls/"]["get"]["parameters"]}

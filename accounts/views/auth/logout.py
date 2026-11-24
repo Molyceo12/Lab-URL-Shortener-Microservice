@@ -16,10 +16,12 @@ AUTHENTICATION = api_settings.DEFAULT_AUTHENTICATION_CLASSES
 
 
 @extend_schema(
+    # No body: the refresh token comes from its cookie.
+    request=None,
     responses={
         200: LogoutSerializer,
         **dict.fromkeys([400, 401, 500, 503], ErrorSerializer),
-    }
+    },
 )
 class LogoutView(ReadRefreshCookieMixin, DeleteTokenCookiesMixin, TokenViewBase):
     """Access token in the header or cookie; both cookies are deleted after."""

@@ -9,10 +9,12 @@ from url_shortener.exceptions import ErrorSerializer
 
 
 @extend_schema(
+    # No body: the refresh token comes from its cookie.
+    request=None,
     responses={
         200: RefreshSerializer,
         **dict.fromkeys([400, 401, 500], ErrorSerializer),
-    }
+    },
 )
 class RefreshView(ReadRefreshCookieMixin, SetTokenCookiesMixin, TokenRefreshView):
     """A ``refresh`` token → new ``access`` and ``refresh`` cookies."""
