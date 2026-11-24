@@ -1,5 +1,4 @@
-# Two stages: Poetry and its leftovers stay in the builder; the runtime image
-# gets only the installed packages and the code.
+# Two stages: Poetry stays in the builder; the runtime gets only packages and code.
 
 FROM python:3.12-slim AS builder
 
@@ -38,8 +37,7 @@ WORKDIR /app
 COPY --from=builder /opt/venv /opt/venv
 COPY --chown=app:app . .
 
-# The app user writes logs/app.log (app_logs volume) and the metrics files: each
-# Gunicorn worker counts alone, and /metrics adds up their files.
+# The app user must write the logs and each Gunicorn worker's metrics file.
 RUN mkdir -p /app/logs /tmp/prometheus && chown app:app /app/logs /tmp/prometheus
 
 USER app
