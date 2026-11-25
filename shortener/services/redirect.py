@@ -1,9 +1,7 @@
 """Follow a short URL: Redis first, the database on a miss; the click goes to Celery."""
 
 import logging
-from collections.abc import Callable
 from dataclasses import asdict
-from typing import Any
 
 from django.db.models import Q
 from kombu.exceptions import OperationalError
@@ -15,7 +13,6 @@ from shortener.models import ShortURL
 from shortener.services.clicks import ClickDetails
 from shortener.tasks import track_click_task
 from url_shortener.exceptions import Gone
-from url_shortener.utils.concurrency import run_together
 
 logger = logging.getLogger(__name__)
 
@@ -36,23 +33,16 @@ def _from_database(value: str) -> ShortURL:
 
 
 def shorturl_redirect(value: str, request: Request) -> str:
-    """The original URL for a code or alias; the click is queued, not awaited.
-
-    On a miss, caching and queuing the click both wait on Redis, so they run together.
-    """
+    """The original URL for a code or alias; the click is queued, not awaited."""
     cached = get_cached(value)
     if cached == MISSING:
         raise NotFound("Short code not found.")
     url: CachedURL | None = cached
-    details = ClickDetails.from_request(request)
-    jobs: list[Callable[[], Any]] = []
     if url is None:
         short_url = _from_database(value)
+        set_cached(value, short_url)
         url = {"id": short_url.pk, "original_url": str(short_url.original_url)}
-        jobs.append(lambda: set_cached(value, short_url))
-    url_id = url["id"]
-    jobs.append(lambda: _queue_click(url_id, details))
-    run_together(*jobs)
+    _queue_click(url["id"], ClickDetails.from_request(request))
     return url["original_url"]
 
 

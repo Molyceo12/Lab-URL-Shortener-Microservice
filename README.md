@@ -163,6 +163,12 @@ limit. **Why:** the limit protects passwords, so it fails closed: a few seconds
 without login is safer than unlimited guessing. Redirects and the other APIs
 keep working.
 
+Analytics runs its three click queries (per day, by country, referrers) at the
+same time, each in its own thread (`run_together`). **Why only there:** each
+thread opens a new database connection (a few ms). That pays off for analytics,
+whose GROUP BYs grow with a URL's clicks, but not for 1 ms lookups, so auth,
+create checks, redirects, pagination and `/health/` run their queries one by one.
+
 Each click carries a `click_id` (UUID) made by the redirect. If a worker crashes
 after saving but before the ack, the re-run task finds the `click_id` saved and
 skips it: a click is never lost and never counted twice.

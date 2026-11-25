@@ -10,7 +10,6 @@ from rest_framework_simplejwt.exceptions import InvalidToken
 from accounts.services.tokens import is_revoked
 from accounts.utils.cookies import ACCESS_COOKIE
 from url_shortener.exceptions import ServiceUnavailable
-from url_shortener.utils.concurrency import run_together
 
 
 def check_not_revoked(token: Any) -> None:
@@ -24,7 +23,7 @@ def check_not_revoked(token: Any) -> None:
 
 
 class RevocableJWTAuthentication(JWTAuthentication):
-    """simplejwt's checks; then the Redis check and the user lookup run together."""
+    """simplejwt's checks; then the Redis check, then the user lookup."""
 
     def authenticate(self, request: Request) -> tuple[Any, Any] | None:
         """Header first, else the ``access`` cookie; the revoked error wins."""
@@ -37,7 +36,5 @@ class RevocableJWTAuthentication(JWTAuthentication):
         if raw_token is None:
             return None
         token = self.get_validated_token(raw_token)
-        _, user = run_together(
-            lambda: check_not_revoked(token), lambda: self.get_user(token)
-        )
-        return user, token
+        check_not_revoked(token)
+        return self.get_user(token), token

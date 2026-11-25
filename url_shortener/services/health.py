@@ -6,8 +6,6 @@ from django.db import DatabaseError, connection
 from django_redis import get_redis_connection
 from redis.exceptions import RedisError
 
-from url_shortener.utils.concurrency import run_together
-
 logger = logging.getLogger(__name__)
 
 
@@ -35,8 +33,7 @@ def check_redis() -> bool:
 
 def health_report() -> tuple[dict[str, str], bool]:
     """``{"database": "ok"|"down", "redis": "ok"|"down"}`` and whether all are ok."""
-    database, redis = run_together(check_database, check_redis)
-    checks = {"database": database, "redis": redis}
+    checks = {"database": check_database(), "redis": check_redis()}
     report = {name: "ok" if up else "down" for name, up in checks.items()}
     healthy = all(checks.values())
     if not healthy:
