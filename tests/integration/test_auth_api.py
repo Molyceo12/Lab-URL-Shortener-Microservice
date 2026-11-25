@@ -201,6 +201,30 @@ def test_sixth_login_for_one_email_gets_429(client: Client) -> None:
     assert response.status_code == 429
 
 
+def _login_from(client: Client, ip: str, password: str = PASSWORD) -> int:
+    """Login status for ``ann@example.com`` from ``ip``."""
+    body = {"email": "ann@example.com", "password": password}
+    return client.post(
+        "/api/v1/auth/login/", body, content_type="application/json", REMOTE_ADDR=ip
+    ).status_code
+
+
+@pytest.mark.usefixtures("user")
+def test_right_passwords_dont_count_for_the_email(client: Client) -> None:
+    """Only wrong passwords count: 6 good logins in a row all pass."""
+    assert [_login_from(client, f"10.0.1.{n}") for n in range(6)] == [200] * 6
+
+
+@pytest.mark.usefixtures("user")
+def test_right_password_clears_the_failures(client: Client) -> None:
+    """4 wrong, 1 right, 4 wrong → still no 429: the right one reset the count."""
+    for n in range(4):
+        assert _login_from(client, f"10.0.2.{n}", "wrong-guess") == 401
+    assert _login_from(client, "10.0.2.50") == 200
+    for n in range(4):
+        assert _login_from(client, f"10.0.3.{n}", "wrong-guess") == 401
+
+
 @pytest.mark.parametrize("path", ["/api/v1/auth/login/", "/api/v1/auth/register/"])
 def test_redis_down_fails_closed(client: Client, settings: Any, path: str) -> None:
     """Rate limit counts unreachable → ``503``, not an unlimited login."""

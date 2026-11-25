@@ -153,10 +153,13 @@ Login and register are rate limited per IP. The IP is the connection's, not
 
 | Endpoint | Limit |
 |---|---|
-| login | 5 per minute per IP, and 5 per 10 minutes per email |
+| login | 5 per minute per IP, and 5 wrong passwords per 10 minutes per email |
 | register | 5 per 3 minutes per IP |
 
 The per-email limit stops many IPs together from guessing one account's password.
+Only wrong passwords count, and a right one clears them, so normal logins never
+add up. **Trade-off:** after 5 wrong tries the email is blocked for 10 minutes,
+for the owner too; that is the price of stopping guessing from many IPs.
 
 If Redis is down, login and register return `503` instead of running with no
 limit. **Why:** the limit protects passwords, so it fails closed: a few seconds
