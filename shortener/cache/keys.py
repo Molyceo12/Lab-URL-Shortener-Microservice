@@ -6,7 +6,8 @@ from django.utils import timezone
 
 from shortener.models import ShortURL
 
-MAX_TTL = 24 * 60 * 60
+# Short: a redirect racing an update can cache the old address until then.
+MAX_TTL = 60 * 60
 
 
 class CachedURL(TypedDict):
@@ -22,7 +23,7 @@ def cache_key(value: str) -> str:
 
 
 def ttl_for(url: ShortURL) -> int:
-    """Seconds to keep ``url``: one day, or less so the key dies when the URL expires.
+    """Seconds to keep ``url``: one hour, or less so the key dies when the URL expires.
 
     Rounded down, so a cached URL is never past ``expires_at``.
     """

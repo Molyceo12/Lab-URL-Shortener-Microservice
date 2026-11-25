@@ -31,7 +31,7 @@ def _url(**fields: Any) -> ShortURL:
 def test_ttl_is_one_day_or_until_expiry(
     expires_in: timedelta | None, expected: int
 ) -> None:
-    """No or far expiry → one day; sooner expiry → seconds left, rounded down."""
+    """No or far expiry → one hour; sooner expiry → seconds left, rounded down."""
     expires_at = timezone.now() + expires_in if expires_in else None
     assert ttl_for(_url(expires_at=expires_at)) == expected
 
