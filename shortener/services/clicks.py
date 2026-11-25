@@ -48,7 +48,7 @@ def record_click(
     ``F()`` adds 1 in the database, so two clicks at the same moment both count.
     Country and city come from the IP (MaxMind GeoLite2).
     """
-    if click_id and Click.objects.filter(click_id=click_id).exists():
+    if click_id and Click.objects.filter(url_id=url_id, click_id=click_id).exists():
         logger.warning("Click skipped: click_id=%s already saved", click_id)
         return
     country, city = locate(ip_address)

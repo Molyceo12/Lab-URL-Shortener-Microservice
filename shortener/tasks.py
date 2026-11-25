@@ -7,7 +7,7 @@ from django.db import IntegrityError, OperationalError
 from django.utils import timezone
 
 from shortener.cache.forget import forget
-from shortener.models import ShortURL
+from shortener.models import Click, ShortURL
 from shortener.services.clicks import record_click
 
 logger = logging.getLogger(__name__)
@@ -30,7 +30,11 @@ def track_click_task(
     try:
         record_click(url_id, ip_address, user_agent, referrer, click_id)
     except IntegrityError:
-        logger.warning("Click dropped: url_id=%s no longer exists", url_id)
+        # Two runs at once can both pass the click_id check; the unique rule stops one.
+        if click_id and Click.objects.filter(url_id=url_id, click_id=click_id).exists():
+            logger.warning("Click skipped: click_id=%s already saved", click_id)
+        else:
+            logger.warning("Click dropped: url_id=%s no longer exists", url_id)
 
 
 @shared_task
