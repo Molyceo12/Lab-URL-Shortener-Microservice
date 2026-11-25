@@ -134,6 +134,12 @@ those, so an XSS bug can't steal a token; a token in the JSON would end up in
 from sending the cookies. Postman and Swagger keep cookies too, so nothing extra
 is needed to test.
 
+**Why `IsOwner`, not `IsOwnerOrReadOnly`** (named in the brief): with
+`IsOwnerOrReadOnly` anyone logged in could read any URL's details (target, clicks,
+countries) just by guessing its 7-character code. `IsOwner` keeps reads private
+too: only the owner can see, change or delete a URL. Anyone can still follow the
+public redirect `/<short_code>/`.
+
 If Redis is down, redirects still work: the URL is read from the database and
 the click is not counted (a warning is logged).
 
