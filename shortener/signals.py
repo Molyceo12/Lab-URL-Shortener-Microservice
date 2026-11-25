@@ -19,7 +19,14 @@ from shortener.tasks import forget_again_task
 logger = logging.getLogger(__name__)
 
 # Only these change where or whether a redirect goes; title, tags... don't.
-REDIRECT_FIELDS = ("original_url", "custom_alias", "is_active", "expires_at")
+# short_code too: a new URL gets its code in a second save, which must clear "missing".
+REDIRECT_FIELDS = (
+    "short_code",
+    "original_url",
+    "custom_alias",
+    "is_active",
+    "expires_at",
+)
 FORGET_AGAIN_AFTER = 5
 
 

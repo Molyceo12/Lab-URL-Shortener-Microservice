@@ -136,6 +136,20 @@ def test_delete_or_cascade_clears_the_cache(
 
 
 @pytest.mark.django_db
+def test_code_set_in_a_second_save_clears_missing(
+    client: Client, django_capture_on_commit_callbacks: Any
+) -> None:
+    """Created without a code, then given one (as the API does) → missing key gone."""
+    assert client.get("/abc1234/").status_code == 404
+    with django_capture_on_commit_callbacks(execute=True):
+        url = make_url("")
+        url.short_code = "abc1234"
+        url.save(update_fields=["short_code"])
+    assert get_cached("abc1234") is None
+    assert client.get("/abc1234/").status_code == 302
+
+
+@pytest.mark.django_db
 def test_change_queues_a_second_delete(
     django_capture_on_commit_callbacks: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
