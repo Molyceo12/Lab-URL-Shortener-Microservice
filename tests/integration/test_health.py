@@ -4,7 +4,7 @@ import pytest
 from django.test import Client
 from redis.exceptions import ConnectionError as RedisConnectionError
 
-from url_shortener.health import check_database, check_redis
+from url_shortener.services.health import check_database, check_redis
 
 
 @pytest.mark.django_db
@@ -20,8 +20,10 @@ def test_health_reports_each_check(
     status: int,
 ) -> None:
     """Both up → 200; either down → 503 naming it. Public: no token needed."""
-    monkeypatch.setattr("url_shortener.health.check_database", lambda: database)
-    monkeypatch.setattr("url_shortener.health.check_redis", lambda: redis)
+    monkeypatch.setattr(
+        "url_shortener.services.health.check_database", lambda: database
+    )
+    monkeypatch.setattr("url_shortener.services.health.check_redis", lambda: redis)
     response = client.get("/health/")
     assert response.status_code == status
     assert response.json() == {
@@ -44,5 +46,7 @@ def test_redis_check_is_false_when_redis_is_unreachable(
     def unreachable(alias: str) -> None:
         raise RedisConnectionError(alias)
 
-    monkeypatch.setattr("url_shortener.health.get_redis_connection", unreachable)
+    monkeypatch.setattr(
+        "url_shortener.services.health.get_redis_connection", unreachable
+    )
     assert check_redis() is False

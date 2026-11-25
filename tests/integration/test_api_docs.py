@@ -32,8 +32,8 @@ CHANGE = {"200", "400", "401", "403", "404", "409", "500"}
         ("/api/v1/urls/{short_code}/", "patch", {*CHANGE}),
         ("/api/v1/urls/{short_code}/", "delete", {"204", "401", "403", "404"}),
         ("/{short_code}/", "get", {"302", "404", "410", "500"}),
-        ("/api/v1/auth/register/", "post", {"201", "400", "429", "500"}),
-        ("/api/v1/auth/login/", "post", {"200", "400", "401", "429", "500"}),
+        ("/api/v1/auth/register/", "post", {"201", "400", "429", "500", "503"}),
+        ("/api/v1/auth/login/", "post", {"200", "400", "401", "429", "500", "503"}),
         ("/api/v1/auth/refresh/", "post", {"200", "400", "401", "500"}),
         ("/api/v1/account/upgrade/", "post", {"200", "400", "401", "500"}),
         ("/api/v1/analytics/{short_code}/", "get", {"200", "401", "403", "404", "500"}),
@@ -44,6 +44,12 @@ def test_schema_lists_every_endpoint_with_its_codes(
 ) -> None:
     """Swagger documents each endpoint and its success and error codes."""
     assert set(paths[path][method]["responses"]) == codes
+
+
+@pytest.mark.parametrize("path", ["/api/v1/auth/refresh/", "/api/v1/auth/logout/"])
+def test_cookie_endpoints_ask_for_no_body(paths: dict[str, Any], path: str) -> None:
+    """The refresh token comes from its cookie, so Swagger shows no body."""
+    assert "requestBody" not in paths[path]["post"]
 
 
 def test_list_documents_its_filters(paths: dict[str, Any]) -> None:

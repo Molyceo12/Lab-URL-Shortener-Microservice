@@ -47,10 +47,12 @@ def test_free_user_gets_403(client: Client) -> None:
 
 
 @pytest.mark.usefixtures("premium")
-def test_premium_sees_any_urls_numbers(client: Client) -> None:
-    """The brief only asks for Premium, not ownership: another user's URL works."""
+def test_premium_gets_403_for_someone_elses_url(client: Client) -> None:
+    """Premium is not enough: the URL must be yours."""
     make_url(owner=User.objects.create_user(email="ana@example.com", username="ana"))
-    assert client.get(PATH).status_code == 200
+    response = client.get(PATH)
+    assert response.status_code == 403
+    assert response.json()["detail"] == ("You can only access your own short URLs.")
 
 
 @pytest.mark.usefixtures("premium")

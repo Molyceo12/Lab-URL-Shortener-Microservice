@@ -19,9 +19,10 @@ dependencies = [
     "djangorestframework-simplejwt (>=5.5.1,<6.0.0)",
     "geoip2 (>=5.3.0,<6.0.0)",
     "django-redis (>=6.0,<7.0)",
-    "celery (>=5.5,<6.0)",
+    "celery[redis] (>=5.5,<6.0)",
     "python-json-logger (>=3.3,<5.0)",
     "concurrent-log-handler (>=0.9,<1.0)",
+    "django-prometheus (>=2.3,<3.0)",
 ]
 
 [tool.poetry]
@@ -91,8 +92,12 @@ django_settings_module = "url_shortener.settings.dev"
 
 # python-decouple ships no type hints.
 [[tool.mypy.overrides]]
-module = ["decouple", "celery", "celery.*", "django_redis"]
+module = ["decouple", "celery", "celery.*", "django_redis", "django_redis.*", "django_prometheus.*", "prometheus_client"]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["shortener.tasks"]
+disallow_untyped_decorators = false
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "url_shortener.settings.dev"

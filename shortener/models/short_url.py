@@ -1,10 +1,7 @@
 """The ``ShortURL`` model: one long URL and its short code."""
 
-from typing import Any
-
 from django.conf import settings
 from django.db import models
-from django.db.models import Count
 from django.utils import timezone
 
 from shortener.models.managers import ShortURLQuerySet
@@ -17,26 +14,24 @@ class ShortURL(models.Model):
     """A long URL saved under a unique short code."""
 
     original_url = models.URLField(max_length=2048)
-    # NULL only between the insert and its ID-based code; unique also indexes it.
     short_code = models.CharField(  # noqa: DJ001
         max_length=SHORT_CODE_MAX_LENGTH, unique=True, null=True
     )
-    # null=True: many URLs have no alias, and unique allows many NULLs.
     custom_alias = models.CharField(max_length=50, unique=True, null=True, blank=True)
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="short_urls"
     )
     is_active = models.BooleanField(default=True)
     expires_at = models.DateTimeField(null=True, blank=True)
-    # The brief asks for nullable CharFields (Django's default would be "").
     title = models.CharField(max_length=200, null=True, blank=True)  # noqa: DJ001
     description = models.CharField(max_length=500, null=True, blank=True)  # noqa: DJ001
     favicon = models.CharField(max_length=2048, null=True, blank=True)  # noqa: DJ001
     click_count = models.PositiveIntegerField(default=0)
     # Not a column: create_short_url sets it when the owner already had the URL.
     resubmitted = False
-    # Not a column: the alias before a save, so its cache key is cleared too.
+    # Not columns: set before a save to decide which cache keys to clear.
     old_alias: str | None = None
+    redirect_changed = False
     tags = models.ManyToManyField(Tag, blank=True, related_name="short_urls")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -80,8 +75,3 @@ class ShortURL(models.Model):
     def is_expired(self) -> bool:
         """True once ``expires_at`` has passed."""
         return self.expires_at is not None and self.expires_at <= timezone.now()
-
-    def clicks_by_country(self) -> list[dict[str, Any]]:
-        """Clicks per country, most first, counted in SQL (one ``GROUP BY`` query)."""
-        totals = self.clicks.values("country").annotate(total=Count("id"))
-        return list(totals.order_by("-total", "country"))

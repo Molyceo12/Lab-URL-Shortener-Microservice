@@ -15,14 +15,19 @@ def has_paid_tier(user: Any) -> bool:
     return getattr(user, "tier", None) in {User.Tier.PREMIUM, User.Tier.ADMIN}
 
 
-def check_active_limit(user: User, instance: Any, is_active: bool | None) -> None:
-    """A Free user who already has 10 active URLs can't make another one active.
+def check_active_limit(user: User, instance: Any, details: dict[str, Any]) -> None:
+    """Free users: at most 10 active URLs, judged on the result of the change.
 
-    Call it inside the save's transaction: the user's row stays locked until the
-    save ends, so two requests at the same moment can't both pass the count.
+    Call it inside the save's transaction: the locked user row stops races.
     """
-    was_active = instance.is_active if instance else False
-    if not is_active or was_active or user.tier != User.Tier.FREE:
+    if user.tier != User.Tier.FREE:
+        return
+    counted_now = instance and instance.is_active and not instance.is_expired
+    after = ShortURL(
+        is_active=details.get("is_active", getattr(instance, "is_active", True)),
+        expires_at=details.get("expires_at", getattr(instance, "expires_at", None)),
+    )
+    if counted_now or not after.is_active or after.is_expired:
         return
     User.objects.select_for_update().filter(pk=user.pk).first()
     active = ShortURL.objects.filter(owner=user).active_urls().count()

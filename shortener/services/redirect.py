@@ -1,38 +1,55 @@
 """Follow a short URL: Redis first, the database on a miss; the click goes to Celery."""
 
+import logging
+from dataclasses import asdict
+
 from django.db.models import Q
+from kombu.exceptions import OperationalError
 from rest_framework.exceptions import NotFound
 from rest_framework.request import Request
 
+from shortener.cache import MISSING, CachedURL, get_cached, set_cached, set_missing
 from shortener.models import ShortURL
-from shortener.services.cache import CachedURL, get_cached, set_cached
-from shortener.services.clicks import click_details
+from shortener.services.clicks import ClickDetails
 from shortener.tasks import track_click_task
 from url_shortener.exceptions import Gone
 
+logger = logging.getLogger(__name__)
 
-def _from_database(value: str) -> CachedURL:
-    """Look the code or alias up in the database and cache it.
 
-    Unknown or switched off → 404, expired → 410; those are never cached.
-    """
-    short_url = ShortURL.objects.filter(
+def _from_database(value: str) -> ShortURL:
+    """The live URL: unknown (cached as missing) or off → 404, expired → 410."""
+    short_url: ShortURL | None = ShortURL.objects.filter(
         Q(short_code=value) | Q(custom_alias=value)
     ).first()
-    if short_url is None or not short_url.is_active:
+    if short_url is None:
+        set_missing(value)
+        raise NotFound("Short code not found.")
+    if not short_url.is_active:
         raise NotFound("Short code not found.")
     if short_url.is_expired:
         raise Gone("This short URL has expired.")
-    set_cached(value, short_url)
-    return {"id": short_url.pk, "original_url": str(short_url.original_url)}
+    return short_url
 
 
-def follow(value: str, request: Request) -> str:
-    """The original URL for a code or alias; the click is queued, not awaited.
-
-    A cached URL is active and not expired: its key dies at ``expires_at`` and
-    is deleted on every change.
-    """
-    url = get_cached(value) or _from_database(value)
-    track_click_task.delay(url["id"], **click_details(request))
+def shorturl_redirect(value: str, request: Request) -> str:
+    """The original URL for a code or alias; the click is queued, not awaited."""
+    cached = get_cached(value)
+    if cached == MISSING:
+        raise NotFound("Short code not found.")
+    url: CachedURL | None = cached
+    if url is None:
+        short_url = _from_database(value)
+        set_cached(value, short_url)
+        url = {"id": short_url.pk, "original_url": str(short_url.original_url)}
+    _queue_click(url["id"], ClickDetails.from_request(request))
     return url["original_url"]
+
+
+def _queue_click(url_id: int, details: ClickDetails) -> None:
+    """Queue the click; with the broker down it is lost, not the redirect."""
+    try:
+        # No publish retries: a down broker would hold the redirect for seconds.
+        track_click_task.apply_async((url_id,), asdict(details), retry=False)
+    except OperationalError:
+        logger.warning("Click lost: broker unreachable, url_id=%s", url_id)

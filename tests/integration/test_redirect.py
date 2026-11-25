@@ -89,12 +89,13 @@ def test_locate_gives_nothing_without_the_geoip_file(settings: Any) -> None:
 def test_click_is_logged_with_its_place(
     client: Client, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Each click writes one log line with the URL id, country and city."""
+    """Each click writes one DEBUG line with the URL id, country and city, no IP."""
     url = _url()
     monkeypatch.setattr(
         "shortener.services.clicks.locate", lambda ip: ("Rwanda", "Kigali")
     )
-    with caplog.at_level("INFO", logger="shortener.services.clicks"):
+    with caplog.at_level("DEBUG", logger="shortener.services.clicks"):
         client.get("/abc1234/")
     assert f"Click on url_id={url.pk}" in caplog.text
     assert "country=Rwanda city=Kigali" in caplog.text
+    assert "127.0.0.1" not in caplog.text

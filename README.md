@@ -30,12 +30,16 @@ graph LR
     Health --> DB & Redis
 
     Redis --> Worker(Celery worker)
-    Beat(Celery beat) -->|nightly archive| Redis
+    Beat(Celery Beat) -->|nightly archive| Redis
     Worker --> DB
 
     Web -.-> Log[/logs/app.log/]
     Worker -.-> Log
-    Log -.-> Alloy(Alloy) -.-> Loki[(Loki)] -.-> Grafana(Grafana<br/>3000)
+
+    Prometheus(Prometheus) -.->|/metrics| Web
+    Prometheus -.-> RE(Redis exporter) -.-> Redis
+    Prometheus -.-> PE(Postgres exporter) -.-> DB
+    Grafana(Grafana<br/>3000) -.-> Prometheus
 ```
 
 ## Setup
@@ -44,6 +48,7 @@ graph LR
 git clone https://github.com/Molyceo12/Lab-URL-Shortener-Microservice.git
 cd Lab-URL-Shortener-Microservice
 cp .env.example .env               # fill in the values
+python -c "import secrets; print(secrets.token_urlsafe(50))"   # SECRET_KEY (32+ chars), METRICS_TOKEN
 ```
 
 Docker, prod (Gunicorn, 3 workers):
@@ -68,26 +73,16 @@ Docker, other:
 ```bash
 docker compose ps                     # status (web shows healthy)
 docker compose logs -f worker         # Celery worker
+docker compose logs -f beat           # Celery Beat: one scheduler, runs the nightly archive
+docker compose up -d --scale worker=3 # more workers; the schedule still runs once
 docker compose down                   # stop
 docker compose down -v                # stop and delete data
-```
-
-Without Docker:
-
-```bash
-python -m pip install poetry
-python -m poetry install
-docker compose up -d redis
-python -m poetry run python manage.py migrate
-python -m poetry run python manage.py seed_dev
-python -m poetry run python manage.py runserver
-python -m poetry run celery -A url_shortener worker -l info --pool=solo
-python -m poetry run celery -A url_shortener beat -l info
 ```
 
 Pre-commit hooks (ruff, Black, pylint, mypy):
 
 ```bash
+python -m pip install poetry && python -m poetry install   # tools for hooks and tests
 python -m poetry run pre-commit install           # run on every commit
 python -m poetry run pre-commit run --all-files   # run now
 ```
@@ -107,15 +102,16 @@ python -m poetry run python -m pytest tests/integration
 | Swagger | http://localhost:8000/api/docs/ |
 | Admin | http://localhost:8000/admin/ |
 | Health | http://localhost:8000/health/ |
-| Grafana | http://localhost:3000 |
+| Grafana (dashboard "URL Shortener") | http://localhost:3000 |
 
 ## API endpoints
 
 | Method | Route | What it does |
 |---|---|---|
 | `POST` | `/api/v1/auth/register/` | create an account |
-| `POST` | `/api/v1/auth/login/` | get access and refresh tokens |
-| `POST` | `/api/v1/auth/refresh/` | get a new access token |
+| `POST` | `/api/v1/auth/login/` | access and refresh tokens in HttpOnly cookies (not in the JSON) |
+| `POST` | `/api/v1/auth/refresh/` | new access cookie replaces the expired one; new refresh cookie (old one stops working) |
+| `POST` | `/api/v1/auth/logout/` | log out: both tokens stop working, both cookies deleted |
 | `POST` | `/api/v1/account/upgrade/` | switch between Free and Premium |
 | `POST` | `/api/v1/urls/` | create a short URL |
 | `GET` | `/api/v1/urls/` | list your URLs (`?status=`, `?ordering=popular`, `?tag=`) |
@@ -125,3 +121,54 @@ python -m poetry run python -m pytest tests/integration
 | `GET` | `/api/v1/analytics/<short_code>/` | analytics (Premium) |
 | `GET` | `/<short_code or alias>/` | redirect |
 | `GET` | `/health/` | database and Redis status |
+
+After login the browser sends the `access` cookie with every request, Swagger
+included, so no **Authorize** step is needed. A `Bearer` header still works and
+wins over the cookie. When the access token expires (401), call
+`/api/v1/auth/refresh/`.
+
+**Why tokens are in cookies, not the JSON** (the brief says login returns them):
+login does return both tokens, as `HttpOnly` cookies. JavaScript can't read
+those, so an XSS bug can't steal a token; a token in the JSON would end up in
+`localStorage`, where any script can read it. `SameSite=Strict` keeps other sites
+from sending the cookies. Postman and Swagger keep cookies too, so nothing extra
+is needed to test.
+
+**Why `IsOwner`, not `IsOwnerOrReadOnly`** (named in the brief): with
+`IsOwnerOrReadOnly` anyone logged in could read any URL's details (target, clicks,
+countries) just by guessing its 7-character code. `IsOwner` keeps reads private
+too: only the owner can see, change or delete a URL. Anyone can still follow the
+public redirect `/<short_code>/`.
+
+If Redis is down, redirects still work: the URL is read from the database and
+the click is not counted (a warning is logged).
+
+Redirects are cached for up to 1 hour; unknown codes are cached as "missing"
+for 60 s, so repeats of a fake code skip the database. A change deletes the keys
+on commit and again 5 s later.
+
+Login and register are rate limited per IP. The IP is the connection's, not
+`X-Forwarded-For`, so a faked header doesn't reset the limit; behind a proxy set
+`NUM_PROXIES=1` in `.env`.
+
+| Endpoint | Limit |
+|---|---|
+| login | 5 per minute per IP, and 5 per 10 minutes per email |
+| register | 5 per 3 minutes per IP |
+
+The per-email limit stops many IPs together from guessing one account's password.
+
+If Redis is down, login and register return `503` instead of running with no
+limit. **Why:** the limit protects passwords, so it fails closed: a few seconds
+without login is safer than unlimited guessing. Redirects and the other APIs
+keep working.
+
+Analytics runs its three click queries (per day, by country, referrers) at the
+same time, each in its own thread (`run_together`). **Why only there:** each
+thread opens a new database connection (a few ms). That pays off for analytics,
+whose GROUP BYs grow with a URL's clicks, but not for 1 ms lookups, so auth,
+create checks, redirects, pagination and `/health/` run their queries one by one.
+
+Each click carries a `click_id` (UUID) made by the redirect. If a worker crashes
+after saving but before the ack, the re-run task finds the `click_id` saved and
+skips it: a click is never lost and never counted twice.

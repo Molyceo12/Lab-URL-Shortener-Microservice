@@ -8,6 +8,7 @@ from rest_framework import serializers
 from shortener.models import ShortURL
 from shortener.serializers.analytics import CountryClicksSerializer
 from shortener.serializers.short_url import ShortURLSerializer
+from shortener.services.analytics import clicks_by_country
 from shortener.validations.tier import has_paid_tier
 
 
@@ -32,4 +33,4 @@ class ShortURLDetailSerializer(ShortURLSerializer):
     @extend_schema_field(CountryClicksSerializer(many=True))
     def get_clicks_by_country(self, url: ShortURL) -> list[dict[str, Any]]:
         """``[{"country": "Rwanda", "total": 3}, ...]``, most clicks first."""
-        return url.clicks_by_country()
+        return clicks_by_country(url)

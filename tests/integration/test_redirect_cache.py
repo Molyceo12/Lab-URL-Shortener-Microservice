@@ -1,14 +1,16 @@
 """``GET /<short_code>/`` served from the cache, and cleared on every change."""
 
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 from django.db import connection
 from django.test import Client
 from django.test.utils import CaptureQueriesContext
 
-from shortener.services.cache import get_cached
+from shortener.cache import MISSING, get_cached
 from tests.helpers import make_url
+from url_shortener import celery_app
 
 
 def _url_queries(client: Client, path: str) -> list[str]:
@@ -40,13 +42,49 @@ def test_first_visit_fills_the_cache_second_skips_the_database(
 
 
 @pytest.mark.django_db
-def test_refused_codes_are_not_cached(client: Client) -> None:
-    """Unknown and switched off codes → 404 and no key."""
+def test_redis_down_still_redirects(
+    client: Client,
+    settings: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Cache and broker on a dead port → 302 at once; the click is lost and logged."""
+    dead = "redis://localhost:1/0"
+    settings.CACHES = {
+        "default": {
+            "BACKEND": "django_redis.cache.RedisCache",
+            "LOCATION": dead,
+            "OPTIONS": {"IGNORE_EXCEPTIONS": True},
+        }
+    }
+    monkeypatch.setitem(celery_app.conf, "task_always_eager", False)
+    monkeypatch.setitem(celery_app.conf, "broker_url", dead)
+    make_url()
+    assert client.get("/abc1234/").status_code == 302
+    assert "Click lost" in caplog.text
+
+
+@pytest.mark.django_db
+def test_switched_off_codes_are_not_cached(client: Client) -> None:
+    """Switched off code → 404 and no key."""
     make_url(is_active=False)
     assert client.get("/abc1234/").status_code == 404
-    assert client.get("/nope123/").status_code == 404
     assert get_cached("abc1234") is None
-    assert get_cached("nope123") is None
+
+
+@pytest.mark.django_db
+def test_unknown_code_is_cached_as_missing(
+    client: Client, django_capture_on_commit_callbacks: Any
+) -> None:
+    """Unknown → 404 cached, repeat skips the database; creating it clears the key."""
+    assert client.get("/abc1234/").status_code == 404
+    assert get_cached("abc1234") == MISSING
+    with CaptureQueriesContext(connection) as queries:
+        assert client.get("/abc1234/").status_code == 404
+    assert not queries.captured_queries
+    with django_capture_on_commit_callbacks(execute=True):
+        make_url()
+    assert client.get("/abc1234/").status_code == 302
 
 
 @pytest.mark.django_db
@@ -68,6 +106,20 @@ def test_save_clears_code_alias_and_old_alias(
 
 
 @pytest.mark.django_db
+def test_saving_other_fields_keeps_the_cache(
+    client: Client, django_capture_on_commit_callbacks: Any
+) -> None:
+    """A new title or description doesn't change the redirect: the key stays."""
+    url = make_url()
+    client.get("/abc1234/")
+    with django_capture_on_commit_callbacks(execute=True):
+        url.title = "New title"
+        url.description = "New description"
+        url.save()
+    assert get_cached("abc1234") is not None
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize("delete", ["url", "owner"])
 def test_delete_or_cascade_clears_the_cache(
     client: Client, django_capture_on_commit_callbacks: Any, delete: str
@@ -79,3 +131,17 @@ def test_delete_or_cascade_clears_the_cache(
         (url if delete == "url" else url.owner).delete()
     assert get_cached("abc1234") is None
     assert client.get("/abc1234/").status_code == 404
+
+
+@pytest.mark.django_db
+def test_change_queues_a_second_delete(
+    django_capture_on_commit_callbacks: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """After a redirect change the keys are deleted again 5 s later (race cleanup)."""
+    send = MagicMock()
+    monkeypatch.setattr("shortener.signals.forget_again_task.apply_async", send)
+    url = make_url(custom_alias="docs")
+    with django_capture_on_commit_callbacks(execute=True):
+        url.original_url = "https://example.com/new/"
+        url.save()
+    send.assert_called_once_with(("abc1234", "docs", "docs"), countdown=5, retry=False)

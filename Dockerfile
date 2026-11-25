@@ -1,8 +1,8 @@
-# Two stages: Poetry and its leftovers stay in the builder; the runtime image
-# gets only the installed packages and the code.
+# Two stages: Poetry stays in the builder; the runtime gets only packages and code.
 
 FROM python:3.12-slim AS builder
 
+# pip keeps no download cache and skips its update check: smaller, quieter.
 ENV PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
@@ -22,10 +22,12 @@ RUN poetry install --only main --no-root
 
 FROM python:3.12-slim AS runtime
 
+# No .pyc files, logs shown at once, use the venv, prod settings, metrics folder.
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:$PATH" \
-    DJANGO_SETTINGS_MODULE=url_shortener.settings.prod
+    DJANGO_SETTINGS_MODULE=url_shortener.settings.prod \
+    PROMETHEUS_MULTIPROC_DIR=/tmp/prometheus
 
 # Don't run as root: a break-in gets a normal user's rights only.
 RUN useradd --create-home --uid 1000 app
@@ -35,11 +37,12 @@ WORKDIR /app
 COPY --from=builder /opt/venv /opt/venv
 COPY --chown=app:app . .
 
-# The app user writes logs/app.log; the app_logs volume is mounted here.
-RUN mkdir -p /app/logs && chown app:app /app/logs
+# The app user must write the logs and each Gunicorn worker's metrics file.
+RUN mkdir -p /app/logs /tmp/prometheus && chown app:app /app/logs /tmp/prometheus
 
 USER app
 
 EXPOSE 8000
 
-CMD ["gunicorn", "url_shortener.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3"]
+# The production start; docker-compose overrides it for web-dev and the workers.
+CMD ["gunicorn", "url_shortener.factory:create_app()", "--bind", "0.0.0.0:8000", "--workers", "3"]

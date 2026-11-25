@@ -15,10 +15,8 @@ class LoginSerializer(TokenObtainPairSerializer):  # pylint: disable=abstract-me
     Emails are saved lowercase, so ``Ann@Example.com`` must log in too.
     """
 
-    # Output only, so Swagger shows what login returns.
+    # Output only, so Swagger shows what login returns; the tokens go in cookies.
     message = serializers.CharField(read_only=True)
-    access = serializers.CharField(read_only=True)
-    refresh = serializers.CharField(read_only=True)
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, str]:
         """Lowercase the email, then let simplejwt check the password.

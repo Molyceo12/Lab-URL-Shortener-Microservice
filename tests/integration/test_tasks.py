@@ -1,15 +1,13 @@
 """Celery tasks: the queued click and the nightly archive."""
 
 from datetime import timedelta
-from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import ANY, MagicMock
 
 import pytest
 from django.test import Client
 from django.utils import timezone
 
 from shortener.models import Click, ShortURL
-from shortener.services.cache import get_cached, set_cached
 from shortener.tasks import archive_expired_urls, track_click_task
 from tests.helpers import expire, make_url
 
@@ -20,14 +18,34 @@ def test_redirect_queues_the_click(
 ) -> None:
     """The redirect hands the click to Celery with plain values, then 302."""
     url = make_url()
-    delay = MagicMock()
-    monkeypatch.setattr("shortener.services.redirect.track_click_task.delay", delay)
+    send = MagicMock()
+    monkeypatch.setattr(
+        "shortener.services.redirect.track_click_task.apply_async", send
+    )
     response = client.get("/abc1234/", HTTP_USER_AGENT="pytest")
     assert response.status_code == 302
-    delay.assert_called_once_with(
-        url.pk, ip_address="127.0.0.1", user_agent="pytest", referrer=None
+    send.assert_called_once_with(
+        (url.pk,),
+        {
+            "ip_address": "127.0.0.1",
+            "user_agent": "pytest",
+            "referrer": None,
+            "click_id": ANY,
+        },
+        retry=False,
     )
     assert not Click.objects.exists()
+
+
+@pytest.mark.django_db
+def test_a_rerun_click_task_is_saved_once() -> None:
+    """Same ``click_id`` twice (worker crashed before the ack) → one click."""
+    url = make_url()
+    for _ in range(2):
+        track_click_task.delay(url.pk, "127.0.0.1", "pytest", None, "a" * 32)
+    url.refresh_from_db()
+    assert Click.objects.count() == 1
+    assert url.click_count == 1
 
 
 @pytest.mark.django_db(transaction=True)
@@ -39,21 +57,15 @@ def test_click_on_a_deleted_url_is_dropped(caplog: pytest.LogCaptureFixture) -> 
 
 
 @pytest.mark.django_db
-def test_archive_switches_off_only_expired_active_urls(
-    django_capture_on_commit_callbacks: Any,
-) -> None:
-    """Active + expired → inactive and uncached; every other URL is untouched."""
-    expired = make_url("old1111", custom_alias="old")
-    set_cached("old1111", expired)
-    set_cached("old", expired)
-    assert get_cached("old") is not None
+def test_archive_switches_off_only_expired_active_urls() -> None:
+    """Active + expired → inactive; every other URL is untouched."""
+    expired = make_url("old1111")
     expire(expired)
     future = make_url("new2222", expires_at=timezone.now() + timedelta(days=1))
     forever = make_url("all3333")
     off = make_url("off4444", is_active=False)
     expire(off)
-    with django_capture_on_commit_callbacks(execute=True):
-        assert archive_expired_urls() == 1
+    assert archive_expired_urls() == 1
     active = dict(ShortURL.objects.values_list("short_code", "is_active"))
     assert active == {
         expired.short_code: False,
@@ -61,5 +73,3 @@ def test_archive_switches_off_only_expired_active_urls(
         forever.short_code: True,
         off.short_code: False,
     }
-    assert get_cached("old1111") is None
-    assert get_cached("old") is None

@@ -32,6 +32,8 @@ if len(SECRET_KEY) < 32:
     raise ImproperlyConfigured("SECRET_KEY must be at least 32 characters.")
 DEBUG = False
 ALLOWED_HOSTS: list[str] = config("ALLOWED_HOSTS", default="localhost", cast=Csv())
+# Prometheus calls the app by its Docker service name.
+ALLOWED_HOSTS += ["web", "web-dev"]
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -42,11 +44,15 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "rest_framework",
     "drf_spectacular",
+    "django_prometheus",
+    "rest_framework_simplejwt.token_blacklist",
     "shortener",
     "accounts",
 ]
 
 MIDDLEWARE = [
+    # First and last: they time every request and count it by view and status.
+    "django_prometheus.middleware.PrometheusBeforeMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -54,7 +60,11 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "django_prometheus.middleware.PrometheusAfterMiddleware",
 ]
+
+# Prometheus sends it as "Authorization: Bearer <token>"; empty = /metrics refused.
+METRICS_TOKEN: str = config("METRICS_TOKEN", default="")
 
 ROOT_URLCONF = "url_shortener.urls"
 
@@ -77,11 +87,13 @@ WSGI_APPLICATION = "url_shortener.wsgi.application"
 
 # One URL holds every database setting: Docker sets a postgres:// URL,
 # without one the app uses a local SQLite file.
+# Each worker keeps its connection for 60 s instead of opening one per request;
+# health checks replace it if the database dropped it.
 DATABASES = {
-    "default": config(
-        "DATABASE_URL",
-        default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
-        cast=dj_database_url.parse,
+    "default": dj_database_url.parse(
+        config("DATABASE_URL", default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}"),
+        conn_max_age=60,
+        conn_health_checks=True,
     )
 }
 
@@ -116,7 +128,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # Print logs (and server error tracebacks) to the console, also with DEBUG off,
 # so `docker compose logs web` shows them.
 # Also saved to logs/app.log: 5 MB per file, the last 3 files kept.
-# One JSON object per line, so Loki can filter by level, logger or extra fields.
+# One JSON object per line, so log tools can filter by level, logger or extra fields.
 LOG_DIR = BASE_DIR / "logs"
 LOG_DIR.mkdir(exist_ok=True)
 LOGGING = {
@@ -154,31 +166,42 @@ LOGGING = {
 REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "rest_framework_simplejwt.authentication.JWTAuthentication"
+        "accounts.authentication.RevocableJWTAuthentication"
     ],
     # Every API needs a token; open views say permission_classes = [AllowAny].
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     # JSON only (no browsable HTML pages).
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
-    "EXCEPTION_HANDLER": "url_shortener.exceptions.json_exception_handler",
+    "EXCEPTION_HANDLER": "url_shortener.exceptions.handler.json_exception_handler",
     # Lists come in pages: {"count", "next", "previous", "results"}.
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,
-    # Only views with a throttle_scope are limited, per IP; counts are in CACHES.
-    "DEFAULT_THROTTLE_CLASSES": ["url_shortener.throttles.ScopedMinutesThrottle"],
+    # Only views with a throttle_scope are limited, per IP; counts are in the
+    # ``throttle`` cache. Login is also limited per email (LoginEmailThrottle).
+    "DEFAULT_THROTTLE_CLASSES": ["url_shortener.utils.throttles.ScopedMinutesThrottle"],
     "DEFAULT_THROTTLE_RATES": {
         "login": "5/min",
+        "login_email": "5/10min",
         "register": "5/3min",
     },
+    # Proxies in front of Gunicorn: 0 → the socket IP; X-Forwarded-For can be faked.
+    "NUM_PROXIES": config("NUM_PROXIES", default=0, cast=int),
 }
 # Redis holds short URL lookups and rate limit counts, shared by every Gunicorn worker.
-# If Redis is down, cache calls fail quietly so redirects fall back to the database.
+# Rate limits use the ``throttle`` alias, which fails closed instead.
+# If Redis is down, cache calls fail quietly: redirects read the database,
+# and the click is lost.
 CACHES = {
     "default": {
         "BACKEND": "django_redis.cache.RedisCache",
         "LOCATION": config("REDIS_URL", default="redis://localhost:6380/0"),
         "OPTIONS": {"IGNORE_EXCEPTIONS": True},
-    }
+    },
+    # Rate limit counts: Redis errors are raised, so login fails closed (503).
+    "throttle": {
+        "BACKEND": "django_redis.cache.RedisCache",
+        "LOCATION": config("REDIS_URL", default="redis://localhost:6380/0"),
+    },
 }
 DJANGO_REDIS_LOG_IGNORED_EXCEPTIONS = True
 
@@ -200,8 +223,11 @@ CELERY_BEAT_SCHEDULE = {
 # A short access token limits the harm of a stolen one; the refresh token gets a new
 # access token without logging in again.
 SIMPLE_JWT = {
-    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=5),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
+    # Each refresh token works once: refreshing returns a new one and bans the old.
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
 }
 SPECTACULAR_SETTINGS = {
     "TITLE": "URL Shortener API",

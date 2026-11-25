@@ -9,12 +9,15 @@ class Click(models.Model):
     url = models.ForeignKey(
         "shortener.ShortURL", on_delete=models.CASCADE, related_name="clicks"
     )
+    # BRIN-indexed on PostgreSQL only (migration 0011); SQLite has no BRIN.
     clicked_at = models.DateTimeField(auto_now_add=True)
     ip_address = models.GenericIPAddressField(null=True, blank=True)
     city = models.CharField(max_length=100, null=True, blank=True)  # noqa: DJ001
     country = models.CharField(max_length=100, null=True, blank=True)  # noqa: DJ001
     user_agent = models.TextField(blank=True)
     referrer = models.URLField(max_length=2048, null=True, blank=True)  # noqa: DJ001
+    # Set by the redirect; a re-run task (worker crashed before the ack) is skipped.
+    click_id = models.UUIDField(unique=True, null=True, blank=True, editable=False)
 
     class Meta:
         """Newest clicks first."""

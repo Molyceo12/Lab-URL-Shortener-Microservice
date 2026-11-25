@@ -24,7 +24,12 @@ def test_values_come_from_the_environment(
     monkeypatch.setenv("ALLOWED_HOSTS", "example.com,api.example.com")
     importlib.reload(reload_base)
     assert reload_base.SECRET_KEY == "from-env-" + "x" * 32
-    assert reload_base.ALLOWED_HOSTS == ["example.com", "api.example.com"]
+    assert reload_base.ALLOWED_HOSTS == [
+        "example.com",
+        "api.example.com",
+        "web",
+        "web-dev",
+    ]
 
 
 def test_missing_secret_key_stops_the_app(

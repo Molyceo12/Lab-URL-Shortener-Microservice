@@ -9,7 +9,7 @@ from rest_framework.exceptions import ValidationError
 from accounts.models import User
 from accounts.serializers import RegisterSerializer
 from tests.helpers import make_url
-from url_shortener.throttles import ScopedMinutesThrottle
+from url_shortener.utils.throttles import ScopedMinutesThrottle
 
 pytestmark = pytest.mark.django_db
 
@@ -86,12 +86,40 @@ def _refresh(client: Client, token: str) -> Any:
 @pytest.mark.usefixtures("user")
 @pytest.mark.parametrize("email", ["ann@example.com", "ANN@Example.com"])
 def test_login_returns_access_and_refresh_tokens(client: Client, email: str) -> None:
-    """Right password (email in any case) → both tokens."""
+    """Right password (email in any case) → both tokens in cookies, none in JSON."""
     response = _login(client, email)
     assert response.status_code == 200
-    body = response.json()
-    assert body["message"] == "Logged in."
-    assert set(body) == {"message", "access", "refresh"}
+    assert response.json() == {"message": "Logged in."}
+    cookie = response.cookies["refresh"]
+    assert cookie["httponly"] is True
+    assert (cookie["samesite"], cookie["path"]) == ("Strict", "/api/v1/auth/")
+    access = response.cookies["access"]
+    assert access.value
+    assert (access["httponly"], access["samesite"], access["path"]) == (
+        True,
+        "Strict",
+        "/",
+    )
+    assert access["max-age"] == 300
+
+
+@pytest.mark.usefixtures("user")
+def test_access_cookie_logs_requests_in(client: Client) -> None:
+    """No header: the browser's ``access`` cookie is enough, as in Swagger."""
+    assert client.get("/api/v1/urls/").status_code == 401
+    _login(client)
+    assert client.get("/api/v1/urls/").status_code == 200
+
+
+@pytest.mark.usefixtures("user")
+def test_refresh_replaces_the_access_cookie(client: Client) -> None:
+    """An expired access cookie is overwritten by the refreshed token."""
+    _login(client)
+    client.cookies["access"] = "expired"
+    assert client.get("/api/v1/urls/").status_code == 401
+    response = client.post("/api/v1/auth/refresh/")
+    assert response.cookies["access"].value != "expired"
+    assert client.get("/api/v1/urls/").status_code == 200
 
 
 @pytest.mark.usefixtures("user")
@@ -107,12 +135,22 @@ def test_wrong_login_gets_401_with_one_message(client: Client, email: str) -> No
 
 @pytest.mark.usefixtures("user")
 def test_refresh_gives_a_new_access_token(client: Client) -> None:
-    """A refresh token from login → a new access token."""
-    refresh = _login(client).json()["refresh"]
-    response = _refresh(client, refresh)
+    """The login cookie is sent by itself: no body needed → a new access cookie."""
+    _login(client)
+    response = client.post("/api/v1/auth/refresh/")
     assert response.status_code == 200
-    assert response.json()["message"] == "Token refreshed."
-    assert "access" in response.json()
+    assert response.json() == {"message": "Token refreshed."}
+    assert response.cookies["access"].value
+
+
+@pytest.mark.usefixtures("user")
+def test_refresh_rotates_the_refresh_token(client: Client) -> None:
+    """Refreshing sets a new refresh cookie; the old token then gets 401."""
+    old = _login(client).cookies["refresh"].value
+    new = _refresh(client, old).cookies["refresh"].value
+    assert new != old
+    assert _refresh(client, old).status_code == 401
+    assert _refresh(client, new).status_code == 200
 
 
 @pytest.mark.usefixtures("user")
@@ -125,12 +163,56 @@ def test_sixth_login_in_a_minute_gets_429(client: Client) -> None:
     assert response.json()["detail"].startswith("Request was throttled.")
 
 
+@pytest.mark.usefixtures("user")
+def test_fake_forwarded_ips_still_get_429(client: Client) -> None:
+    """A new ``X-Forwarded-For`` on every try doesn't reset the limit."""
+    for n in range(5):
+        client.defaults["HTTP_X_FORWARDED_FOR"] = f"10.0.0.{n}"
+        assert _login(client, password="wrong-guess").status_code == 401
+    client.defaults["HTTP_X_FORWARDED_FOR"] = "10.0.0.99"
+    assert _login(client).status_code == 429
+
+
 def test_sixth_register_gets_429(client: Client) -> None:
     """Register: 5 tries per 3 minutes per IP."""
     path = "/api/v1/auth/register/"
     for _ in range(5):
         assert client.post(path, {}, content_type="application/json").status_code == 400
     assert client.post(path, {}, content_type="application/json").status_code == 429
+
+
+@pytest.mark.usefixtures("user")
+def test_sixth_login_for_one_email_gets_429(client: Client) -> None:
+    """5 tries per 10 minutes per email, even from 5 IPs; case doesn't matter."""
+    for n in range(5):
+        response = client.post(
+            "/api/v1/auth/login/",
+            {"email": "ANN@example.com", "password": "wrong-guess"},
+            content_type="application/json",
+            REMOTE_ADDR=f"10.0.0.{n}",
+        )
+        assert response.status_code == 401
+    response = client.post(
+        "/api/v1/auth/login/",
+        {"email": "ann@example.com", "password": PASSWORD},
+        content_type="application/json",
+        REMOTE_ADDR="10.0.0.99",
+    )
+    assert response.status_code == 429
+
+
+@pytest.mark.parametrize("path", ["/api/v1/auth/login/", "/api/v1/auth/register/"])
+def test_redis_down_fails_closed(client: Client, settings: Any, path: str) -> None:
+    """Rate limit counts unreachable → ``503``, not an unlimited login."""
+    settings.CACHES = {
+        **settings.CACHES,
+        "throttle": {
+            "BACKEND": "django_redis.cache.RedisCache",
+            "LOCATION": "redis://localhost:1/0",
+        },
+    }
+    body = {"email": "ann@example.com", "password": PASSWORD}
+    assert client.post(path, body, content_type="application/json").status_code == 503
 
 
 def test_refresh_has_no_limit(client: Client) -> None:

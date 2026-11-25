@@ -1,7 +1,8 @@
 """Record a visit to a short URL."""
 
 import logging
-from typing import TypedDict
+import uuid
+from dataclasses import dataclass
 
 from django.db import transaction
 from django.db.models import F
@@ -13,38 +14,46 @@ from shortener.services.geo import locate
 logger = logging.getLogger(__name__)
 
 
-class ClickDetails(TypedDict):
+@dataclass(frozen=True)
+class ClickDetails:
     """Plain values from the request: a Celery task can't take the request."""
 
     ip_address: str | None
     user_agent: str
     referrer: str | None
+    click_id: str
 
-
-def click_details(request: Request) -> ClickDetails:
-    """The visitor's IP, user agent and referrer.
-
-    The IP comes from ``REMOTE_ADDR`` only: ``X-Forwarded-For`` is sent by the
-    client, so it can be faked.
-    """
-    return {
-        "ip_address": request.META.get("REMOTE_ADDR") or None,
-        "user_agent": request.META.get("HTTP_USER_AGENT", ""),
-        "referrer": (request.META.get("HTTP_REFERER") or "")[:2048] or None,
-    }
+    @classmethod
+    def from_request(cls, request: Request) -> "ClickDetails":
+        """The IP comes from ``REMOTE_ADDR`` only: ``X-Forwarded-For`` can be faked."""
+        return cls(
+            ip_address=request.META.get("REMOTE_ADDR") or None,
+            user_agent=request.META.get("HTTP_USER_AGENT", ""),
+            referrer=(request.META.get("HTTP_REFERER") or "")[:2048] or None,
+            click_id=str(uuid.uuid4()),
+        )
 
 
 @transaction.atomic
 def record_click(
-    url_id: int, ip_address: str | None, user_agent: str, referrer: str | None
+    url_id: int,
+    ip_address: str | None,
+    user_agent: str,
+    referrer: str | None,
+    click_id: str | None = None,
 ) -> None:
-    """Save a ``Click`` and add 1 to ``click_count``.
+    """Save a ``Click`` and add 1 to ``click_count``; a ``click_id`` already saved
+    is skipped.
 
     ``F()`` adds 1 in the database, so two clicks at the same moment both count.
-    Country and city come from the IP (DB-IP Lite).
+    Country and city come from the IP (MaxMind GeoLite2).
     """
+    if click_id and Click.objects.filter(click_id=click_id).exists():
+        logger.warning("Click skipped: click_id=%s already saved", click_id)
+        return
     country, city = locate(ip_address)
     Click.objects.create(
+        click_id=click_id,
         url_id=url_id,
         ip_address=ip_address,
         country=country,
@@ -52,10 +61,10 @@ def record_click(
         user_agent=user_agent,
         referrer=referrer,
     )
-    logger.info(
-        "Click on url_id=%s from ip=%s country=%s city=%s referrer=%s",
+    # DEBUG and no IP: one line per click is heavy, and the IP is personal data.
+    logger.debug(
+        "Click on url_id=%s country=%s city=%s referrer=%s",
         url_id,
-        ip_address,
         country,
         city,
         referrer,

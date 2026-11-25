@@ -1,9 +1,9 @@
-# Loki is ready in Grafana's Explore page without clicking through setup.
 apiVersion: 1
 
 datasources:
-  - name: Loki
-    type: loki
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
     access: proxy
-    url: http://loki:3100
+    url: http://prometheus:9090
     isDefault: true
