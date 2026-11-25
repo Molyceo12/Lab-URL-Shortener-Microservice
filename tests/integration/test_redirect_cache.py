@@ -1,5 +1,6 @@
 """``GET /<short_code>/`` served from the cache, and cleared on every change."""
 
+import time
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -11,6 +12,7 @@ from django.test.utils import CaptureQueriesContext
 from shortener.cache import MISSING, get_cached
 from tests.helpers import make_url
 from url_shortener import celery_app
+from url_shortener.settings import base
 
 
 def _url_queries(client: Client, path: str) -> list[str]:
@@ -48,19 +50,19 @@ def test_redis_down_still_redirects(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Cache and broker on a dead port → 302 at once; the click is lost and logged."""
-    dead = "redis://localhost:1/0"
+    """Redis host not answering → 302 within seconds (1 s timeouts); click lost."""
+    # A non-routable address hangs instead of refusing, like a stopped Redis host.
+    dead = "redis://10.255.255.1:6379/0"
     settings.CACHES = {
-        "default": {
-            "BACKEND": "django_redis.cache.RedisCache",
-            "LOCATION": dead,
-            "OPTIONS": {"IGNORE_EXCEPTIONS": True},
-        }
+        "default": {**settings.CACHES["default"], **base.CACHES["default"]},
     }
+    settings.CACHES["default"]["LOCATION"] = dead
     monkeypatch.setitem(celery_app.conf, "task_always_eager", False)
     monkeypatch.setitem(celery_app.conf, "broker_url", dead)
     make_url()
+    start = time.monotonic()
     assert client.get("/abc1234/").status_code == 302
+    assert time.monotonic() - start < 5
     assert "Click lost" in caplog.text
 
 
