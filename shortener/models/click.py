@@ -16,6 +16,8 @@ class Click(models.Model):
     country = models.CharField(max_length=100, null=True, blank=True)  # noqa: DJ001
     user_agent = models.TextField(blank=True)
     referrer = models.URLField(max_length=2048, null=True, blank=True)  # noqa: DJ001
+    # Set by the redirect; a re-run task (worker crashed before the ack) is skipped.
+    click_id = models.UUIDField(unique=True, null=True, blank=True, editable=False)
 
     class Meta:
         """Newest clicks first."""

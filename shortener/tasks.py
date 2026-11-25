@@ -15,15 +15,20 @@ logger = logging.getLogger(__name__)
 
 @shared_task(autoretry_for=(OperationalError,), retry_backoff=True, max_retries=3)
 def track_click_task(
-    url_id: int, ip_address: str | None, user_agent: str, referrer: str | None
+    url_id: int,
+    ip_address: str | None,
+    user_agent: str,
+    referrer: str | None,
+    click_id: str | None = None,
 ) -> None:
     """Save one click (write-behind: the redirect doesn't wait for it).
 
     Database unreachable → retried after 1s, 2s, 4s. URL deleted before the task
-    ran → the click is dropped: retrying can't bring the URL back.
+    ran → the click is dropped: retrying can't bring the URL back. Run twice with
+    one ``click_id`` (crash before the ack) → saved once.
     """
     try:
-        record_click(url_id, ip_address, user_agent, referrer)
+        record_click(url_id, ip_address, user_agent, referrer, click_id)
     except IntegrityError:
         logger.warning("Click dropped: url_id=%s no longer exists", url_id)
 

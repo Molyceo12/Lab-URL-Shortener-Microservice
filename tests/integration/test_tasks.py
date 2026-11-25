@@ -1,7 +1,7 @@
 """Celery tasks: the queued click and the nightly archive."""
 
 from datetime import timedelta
-from unittest.mock import MagicMock
+from unittest.mock import ANY, MagicMock
 
 import pytest
 from django.test import Client
@@ -26,10 +26,26 @@ def test_redirect_queues_the_click(
     assert response.status_code == 302
     send.assert_called_once_with(
         (url.pk,),
-        {"ip_address": "127.0.0.1", "user_agent": "pytest", "referrer": None},
+        {
+            "ip_address": "127.0.0.1",
+            "user_agent": "pytest",
+            "referrer": None,
+            "click_id": ANY,
+        },
         retry=False,
     )
     assert not Click.objects.exists()
+
+
+@pytest.mark.django_db
+def test_a_rerun_click_task_is_saved_once() -> None:
+    """Same ``click_id`` twice (worker crashed before the ack) → one click."""
+    url = make_url()
+    for _ in range(2):
+        track_click_task.delay(url.pk, "127.0.0.1", "pytest", None, "a" * 32)
+    url.refresh_from_db()
+    assert Click.objects.count() == 1
+    assert url.click_count == 1
 
 
 @pytest.mark.django_db(transaction=True)

@@ -133,3 +133,7 @@ the click is not counted (a warning is logged).
 Redirects are cached for up to 1 hour; unknown codes are cached as "missing"
 for 60 s, so repeats of a fake code skip the database. A change deletes the keys
 on commit and again 5 s later.
+
+Each click carries a `click_id` (UUID) made by the redirect. If a worker crashes
+after saving but before the ack, the re-run task finds the `click_id` saved and
+skips it: a click is never lost and never counted twice.
