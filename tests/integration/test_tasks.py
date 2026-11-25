@@ -49,6 +49,15 @@ def test_a_rerun_click_task_is_saved_once() -> None:
     assert url.click_count == 1
 
 
+@pytest.mark.django_db
+def test_same_click_id_on_two_urls_saves_both() -> None:
+    """``click_id`` is unique per URL: a clash on another URL is still a click."""
+    first, second = make_url("abc1234"), make_url("xyz9876")
+    for url in (first, second):
+        track_click_task.delay(url.pk, "127.0.0.1", "pytest", None, "c" * 32)
+    assert Click.objects.count() == 2
+
+
 @pytest.mark.django_db(transaction=True)
 def test_racing_duplicate_click_is_logged_as_duplicate(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
