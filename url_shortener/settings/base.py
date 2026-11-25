@@ -181,7 +181,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_CLASSES": ["url_shortener.utils.throttles.ScopedMinutesThrottle"],
     "DEFAULT_THROTTLE_RATES": {
         "login": "5/min",
-        "login_email": "10/hour",
+        "login_email": "5/10min",
         "register": "5/3min",
     },
     # Proxies in front of Gunicorn: 0 → the socket IP; X-Forwarded-For can be faked.

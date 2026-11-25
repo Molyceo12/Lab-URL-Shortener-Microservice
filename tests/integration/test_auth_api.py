@@ -182,9 +182,9 @@ def test_sixth_register_gets_429(client: Client) -> None:
 
 
 @pytest.mark.usefixtures("user")
-def test_eleventh_login_for_one_email_gets_429(client: Client) -> None:
-    """10 tries an hour per email, even from 10 different IPs; case doesn't matter."""
-    for n in range(10):
+def test_sixth_login_for_one_email_gets_429(client: Client) -> None:
+    """5 tries per 10 minutes per email, even from 5 IPs; case doesn't matter."""
+    for n in range(5):
         response = client.post(
             "/api/v1/auth/login/",
             {"email": "ANN@example.com", "password": "wrong-guess"},

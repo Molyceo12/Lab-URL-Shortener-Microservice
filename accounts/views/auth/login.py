@@ -18,7 +18,8 @@ from url_shortener.utils.throttles import LoginEmailThrottle, ScopedMinutesThrot
 class LoginView(SetTokenCookiesMixin, TokenObtainPairView):
     """Email + password → ``access`` (5 min) and ``refresh`` (1 day) cookies.
 
-    5 tries per minute per IP and 10 per hour per email → ``429``; Redis down → ``503``.
+    5 tries per minute per IP, 5 per 10 minutes per email → ``429``.
+    Redis down → ``503``.
     """
 
     serializer_class = LoginSerializer
