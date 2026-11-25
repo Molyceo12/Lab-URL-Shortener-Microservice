@@ -138,6 +138,18 @@ Login and register are rate limited per IP. The IP is the connection's, not
 `X-Forwarded-For`, so a faked header doesn't reset the limit; behind a proxy set
 `NUM_PROXIES=1` in `.env`.
 
+| Endpoint | Limit |
+|---|---|
+| login | 5 per minute per IP, and 10 per hour per email |
+| register | 5 per 3 minutes per IP |
+
+The per-email limit stops many IPs together from guessing one account's password.
+
+If Redis is down, login and register return `503` instead of running with no
+limit. **Why:** the limit protects passwords, so it fails closed: a few seconds
+without login is safer than unlimited guessing. Redirects and the other APIs
+keep working.
+
 Each click carries a `click_id` (UUID) made by the redirect. If a worker crashes
 after saving but before the ack, the re-run task finds the `click_id` saved and
 skips it: a click is never lost and never counted twice.

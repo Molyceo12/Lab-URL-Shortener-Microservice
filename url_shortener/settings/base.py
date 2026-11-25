@@ -176,16 +176,19 @@ REST_FRAMEWORK = {
     # Lists come in pages: {"count", "next", "previous", "results"}.
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,
-    # Only views with a throttle_scope are limited, per IP; counts are in CACHES.
+    # Only views with a throttle_scope are limited, per IP; counts are in the
+    # ``throttle`` cache. Login is also limited per email (LoginEmailThrottle).
     "DEFAULT_THROTTLE_CLASSES": ["url_shortener.utils.throttles.ScopedMinutesThrottle"],
     "DEFAULT_THROTTLE_RATES": {
         "login": "5/min",
+        "login_email": "10/hour",
         "register": "5/3min",
     },
     # Proxies in front of Gunicorn: 0 → the socket IP; X-Forwarded-For can be faked.
     "NUM_PROXIES": config("NUM_PROXIES", default=0, cast=int),
 }
 # Redis holds short URL lookups and rate limit counts, shared by every Gunicorn worker.
+# Rate limits use the ``throttle`` alias, which fails closed instead.
 # If Redis is down, cache calls fail quietly: redirects read the database,
 # and the click is lost.
 CACHES = {
@@ -193,7 +196,12 @@ CACHES = {
         "BACKEND": "django_redis.cache.RedisCache",
         "LOCATION": config("REDIS_URL", default="redis://localhost:6380/0"),
         "OPTIONS": {"IGNORE_EXCEPTIONS": True},
-    }
+    },
+    # Rate limit counts: Redis errors are raised, so login fails closed (503).
+    "throttle": {
+        "BACKEND": "django_redis.cache.RedisCache",
+        "LOCATION": config("REDIS_URL", default="redis://localhost:6380/0"),
+    },
 }
 DJANGO_REDIS_LOG_IGNORED_EXCEPTIONS = True
 

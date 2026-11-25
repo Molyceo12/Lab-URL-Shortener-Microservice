@@ -7,7 +7,7 @@ from types import ModuleType
 from typing import Any
 
 import pytest
-from django.core.cache import cache
+from django.core.cache import cache, caches
 from django.test import Client
 from rest_framework_simplejwt.tokens import AccessToken
 
@@ -42,9 +42,14 @@ def _clear_cache(settings: Any) -> None:
     process has no workers to share counts with.
     """
     settings.CACHES = {
-        "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}
+        "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
+        "throttle": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": "throttle",
+        },
     }
     cache.clear()
+    caches["throttle"].clear()
 
 
 class FakeRedis:

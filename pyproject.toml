@@ -92,7 +92,7 @@ django_settings_module = "url_shortener.settings.dev"
 
 # python-decouple ships no type hints.
 [[tool.mypy.overrides]]
-module = ["decouple", "celery", "celery.*", "django_redis", "django_prometheus.*", "prometheus_client"]
+module = ["decouple", "celery", "celery.*", "django_redis", "django_redis.*", "django_prometheus.*", "prometheus_client"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

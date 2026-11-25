@@ -181,6 +181,40 @@ def test_sixth_register_gets_429(client: Client) -> None:
     assert client.post(path, {}, content_type="application/json").status_code == 429
 
 
+@pytest.mark.usefixtures("user")
+def test_eleventh_login_for_one_email_gets_429(client: Client) -> None:
+    """10 tries an hour per email, even from 10 different IPs; case doesn't matter."""
+    for n in range(10):
+        response = client.post(
+            "/api/v1/auth/login/",
+            {"email": "ANN@example.com", "password": "wrong-guess"},
+            content_type="application/json",
+            REMOTE_ADDR=f"10.0.0.{n}",
+        )
+        assert response.status_code == 401
+    response = client.post(
+        "/api/v1/auth/login/",
+        {"email": "ann@example.com", "password": PASSWORD},
+        content_type="application/json",
+        REMOTE_ADDR="10.0.0.99",
+    )
+    assert response.status_code == 429
+
+
+@pytest.mark.parametrize("path", ["/api/v1/auth/login/", "/api/v1/auth/register/"])
+def test_redis_down_fails_closed(client: Client, settings: Any, path: str) -> None:
+    """Rate limit counts unreachable → ``503``, not an unlimited login."""
+    settings.CACHES = {
+        **settings.CACHES,
+        "throttle": {
+            "BACKEND": "django_redis.cache.RedisCache",
+            "LOCATION": "redis://localhost:1/0",
+        },
+    }
+    body = {"email": "ann@example.com", "password": PASSWORD}
+    assert client.post(path, body, content_type="application/json").status_code == 503
+
+
 def test_refresh_has_no_limit(client: Client) -> None:
     """A fake token can't pass the signature check, so refresh isn't throttled."""
     path = "/api/v1/auth/refresh/"
