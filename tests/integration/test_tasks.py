@@ -21,7 +21,7 @@ def test_redirect_queues_the_click(
     url = make_url()
     send = MagicMock()
     monkeypatch.setattr(
-        "shortener.services.redirect.track_click_task.apply_async", send
+        "shortener.services.redirect.click_queue.track_click_task.apply_async", send
     )
     response = client.get("/abc1234/", HTTP_USER_AGENT="pytest")
     assert response.status_code == 302
