@@ -127,6 +127,13 @@ included, so no **Authorize** step is needed. A `Bearer` header still works and
 wins over the cookie. When the access token expires (401), call
 `/api/v1/auth/refresh/`.
 
+**Why tokens are in cookies, not the JSON** (the brief says login returns them):
+login does return both tokens, as `HttpOnly` cookies. JavaScript can't read
+those, so an XSS bug can't steal a token; a token in the JSON would end up in
+`localStorage`, where any script can read it. `SameSite=Strict` keeps other sites
+from sending the cookies. Postman and Swagger keep cookies too, so nothing extra
+is needed to test.
+
 If Redis is down, redirects still work: the URL is read from the database and
 the click is not counted (a warning is logged).
 
