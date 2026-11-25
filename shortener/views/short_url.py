@@ -67,8 +67,8 @@ class ShortURLViewSet(
     ActionMixin,
     viewsets.ModelViewSet,  # type: ignore[type-arg]
 ):  # pylint: disable=too-many-ancestors
-    """List your URLs (20 per page) and create one; show any URL by code or alias,
-    change or delete only your own."""
+    """List your URLs (20 per page) and create one; show, change or delete only
+    your own, by code or alias."""
 
     permission_classes = [IsAuthenticated, IsOwner]
     queryset = ShortURL.objects.all()

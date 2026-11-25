@@ -128,7 +128,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # Print logs (and server error tracebacks) to the console, also with DEBUG off,
 # so `docker compose logs web` shows them.
 # Also saved to logs/app.log: 5 MB per file, the last 3 files kept.
-# One JSON object per line, so Loki can filter by level, logger or extra fields.
+# One JSON object per line, so log tools can filter by level, logger or extra fields.
 LOG_DIR = BASE_DIR / "logs"
 LOG_DIR.mkdir(exist_ok=True)
 LOGGING = {
