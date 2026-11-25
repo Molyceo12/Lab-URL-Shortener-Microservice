@@ -29,8 +29,8 @@ graph LR
     Redirect -->|click task| Redis
     Health --> DB & Redis
 
-    Redis --> Worker(Celery worker + beat)
-    Worker -->|nightly archive| Redis
+    Redis --> Worker(Celery worker)
+    Beat(Celery Beat) -->|nightly archive| Redis
     Worker --> DB
 
     Web -.-> Log[/logs/app.log/]
@@ -73,6 +73,8 @@ Docker, other:
 ```bash
 docker compose ps                     # status (web shows healthy)
 docker compose logs -f worker         # Celery worker
+docker compose logs -f beat           # Celery Beat: one scheduler, runs the nightly archive
+docker compose up -d --scale worker=3 # more workers; the schedule still runs once
 docker compose down                   # stop
 docker compose down -v                # stop and delete data
 ```

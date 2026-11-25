@@ -1,5 +1,5 @@
-# `--profile prod` runs web + worker, `--profile dev` runs web-dev + worker-dev.
-# `migrate` runs once first; web and worker (with beat inside) wait for it.
+# `--profile prod` runs web + worker + beat, `--profile dev` runs the `-dev` ones.
+# `migrate` runs once first; the app services wait for it.
 x-app-env: &app-env
   DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
 
@@ -73,14 +73,23 @@ services:
     <<: *base
     profiles: ["prod"]
     depends_on: *after-migrate
-    command: celery -A url_shortener worker -B -l info -s /tmp/celerybeat-schedule
+    command: celery -A url_shortener worker -l info
 
-  worker-dev:
+  worker-dev: &worker-dev
     <<: *worker
     profiles: ["dev"]
     environment:
       <<: *app-env
       DJANGO_SETTINGS_MODULE: url_shortener.settings.dev
+
+  # One scheduler only: workers can be scaled, the schedule still runs once.
+  beat:
+    <<: *worker
+    command: celery -A url_shortener beat -l info -s /tmp/celerybeat-schedule
+
+  beat-dev:
+    <<: *worker-dev
+    command: celery -A url_shortener beat -l info -s /tmp/celerybeat-schedule
 
   prometheus:
     image: prom/prometheus:v3.5.0
