@@ -182,6 +182,8 @@ REST_FRAMEWORK = {
         "login": "5/min",
         "register": "5/3min",
     },
+    # Proxies in front of Gunicorn: 0 → the socket IP; X-Forwarded-For can be faked.
+    "NUM_PROXIES": config("NUM_PROXIES", default=0, cast=int),
 }
 # Redis holds short URL lookups and rate limit counts, shared by every Gunicorn worker.
 # If Redis is down, cache calls fail quietly: redirects read the database,

@@ -163,6 +163,16 @@ def test_sixth_login_in_a_minute_gets_429(client: Client) -> None:
     assert response.json()["detail"].startswith("Request was throttled.")
 
 
+@pytest.mark.usefixtures("user")
+def test_fake_forwarded_ips_still_get_429(client: Client) -> None:
+    """A new ``X-Forwarded-For`` on every try doesn't reset the limit."""
+    for n in range(5):
+        client.defaults["HTTP_X_FORWARDED_FOR"] = f"10.0.0.{n}"
+        assert _login(client, password="wrong-guess").status_code == 401
+    client.defaults["HTTP_X_FORWARDED_FOR"] = "10.0.0.99"
+    assert _login(client).status_code == 429
+
+
 def test_sixth_register_gets_429(client: Client) -> None:
     """Register: 5 tries per 3 minutes per IP."""
     path = "/api/v1/auth/register/"

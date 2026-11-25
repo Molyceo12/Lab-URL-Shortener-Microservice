@@ -134,6 +134,10 @@ Redirects are cached for up to 1 hour; unknown codes are cached as "missing"
 for 60 s, so repeats of a fake code skip the database. A change deletes the keys
 on commit and again 5 s later.
 
+Login and register are rate limited per IP. The IP is the connection's, not
+`X-Forwarded-For`, so a faked header doesn't reset the limit; behind a proxy set
+`NUM_PROXIES=1` in `.env`.
+
 Each click carries a `click_id` (UUID) made by the redirect. If a worker crashes
 after saving but before the ack, the re-run task finds the `click_id` saved and
 skips it: a click is never lost and never counted twice.
