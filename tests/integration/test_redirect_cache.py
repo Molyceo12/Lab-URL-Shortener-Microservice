@@ -8,7 +8,7 @@ from django.db import connection
 from django.test import Client
 from django.test.utils import CaptureQueriesContext
 
-from shortener.cache import get_cached
+from shortener.cache import MISSING, get_cached
 from tests.helpers import make_url
 from url_shortener import celery_app
 
@@ -65,13 +65,26 @@ def test_redis_down_still_redirects(
 
 
 @pytest.mark.django_db
-def test_refused_codes_are_not_cached(client: Client) -> None:
-    """Unknown and switched off codes → 404 and no key."""
+def test_switched_off_codes_are_not_cached(client: Client) -> None:
+    """Switched off code → 404 and no key."""
     make_url(is_active=False)
     assert client.get("/abc1234/").status_code == 404
-    assert client.get("/nope123/").status_code == 404
     assert get_cached("abc1234") is None
-    assert get_cached("nope123") is None
+
+
+@pytest.mark.django_db
+def test_unknown_code_is_cached_as_missing(
+    client: Client, django_capture_on_commit_callbacks: Any
+) -> None:
+    """Unknown → 404 cached, repeat skips the database; creating it clears the key."""
+    assert client.get("/abc1234/").status_code == 404
+    assert get_cached("abc1234") == MISSING
+    with CaptureQueriesContext(connection) as queries:
+        assert client.get("/abc1234/").status_code == 404
+    assert not queries.captured_queries
+    with django_capture_on_commit_callbacks(execute=True):
+        make_url()
+    assert client.get("/abc1234/").status_code == 302
 
 
 @pytest.mark.django_db
@@ -131,4 +144,4 @@ def test_change_queues_a_second_delete(
     with django_capture_on_commit_callbacks(execute=True):
         url.original_url = "https://example.com/new/"
         url.save()
-    send.assert_called_once_with(("abc1234", "docs"), countdown=5, retry=False)
+    send.assert_called_once_with(("abc1234", "docs", "docs"), countdown=5, retry=False)

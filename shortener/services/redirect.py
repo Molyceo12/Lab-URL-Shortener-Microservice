@@ -10,7 +10,7 @@ from kombu.exceptions import OperationalError
 from rest_framework.exceptions import NotFound
 from rest_framework.request import Request
 
-from shortener.cache import CachedURL, get_cached, set_cached
+from shortener.cache import MISSING, CachedURL, get_cached, set_cached, set_missing
 from shortener.models import ShortURL
 from shortener.services.clicks import ClickDetails
 from shortener.tasks import track_click_task
@@ -21,11 +21,14 @@ logger = logging.getLogger(__name__)
 
 
 def _from_database(value: str) -> ShortURL:
-    """The live URL for a code or alias: unknown or off → 404, expired → 410."""
+    """The live URL: unknown (cached as missing) or off → 404, expired → 410."""
     short_url: ShortURL | None = ShortURL.objects.filter(
         Q(short_code=value) | Q(custom_alias=value)
     ).first()
-    if short_url is None or not short_url.is_active:
+    if short_url is None:
+        set_missing(value)
+        raise NotFound("Short code not found.")
+    if not short_url.is_active:
         raise NotFound("Short code not found.")
     if short_url.is_expired:
         raise Gone("This short URL has expired.")
@@ -37,7 +40,10 @@ def shorturl_redirect(value: str, request: Request) -> str:
 
     On a miss, caching and queuing the click both wait on Redis, so they run together.
     """
-    url: CachedURL | None = get_cached(value)
+    cached = get_cached(value)
+    if cached == MISSING:
+        raise NotFound("Short code not found.")
+    url: CachedURL | None = cached
     details = ClickDetails.from_request(request)
     jobs: list[Callable[[], Any]] = []
     if url is None:

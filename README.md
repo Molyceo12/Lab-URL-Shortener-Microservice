@@ -129,3 +129,7 @@ wins over the cookie. When the access token expires (401), call
 
 If Redis is down, redirects still work: the URL is read from the database and
 the click is not counted (a warning is logged).
+
+Redirects are cached for up to 1 hour; unknown codes are cached as "missing"
+for 60 s, so repeats of a fake code skip the database. A change deletes the keys
+on commit and again 5 s later.

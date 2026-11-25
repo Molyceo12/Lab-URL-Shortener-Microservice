@@ -23,18 +23,16 @@ REDIRECT_FIELDS = ("original_url", "custom_alias", "is_active", "expires_at")
 FORGET_AGAIN_AFTER = 5
 
 
-def _forget(short_code: str | None, alias: str | None) -> None:
+def _forget(*values: str | None) -> None:
     """Drop the keys on commit, and again ``FORGET_AGAIN_AFTER`` seconds later."""
-    forget_url(short_code, alias)
-    transaction.on_commit(lambda: _forget_again(short_code, alias))
+    forget_url(*values)
+    transaction.on_commit(lambda: _forget_again(*values))
 
 
-def _forget_again(short_code: str | None, alias: str | None) -> None:
+def _forget_again(*values: str | None) -> None:
     """Queue the second delete; with the broker down only the TTL is left."""
     try:
-        forget_again_task.apply_async(
-            (short_code, alias), countdown=FORGET_AGAIN_AFTER, retry=False
-        )
+        forget_again_task.apply_async(values, countdown=FORGET_AGAIN_AFTER, retry=False)
     except OperationalError:
         logger.warning("Second cache delete skipped: broker unreachable")
 
@@ -42,7 +40,8 @@ def _forget_again(short_code: str | None, alias: str | None) -> None:
 @receiver(pre_save, sender=ShortURL)
 def compare_redirect_fields(instance: ShortURL, **_: Any) -> None:
     """Read the saved row first: did a redirect field change, and what was the alias?"""
-    instance.redirect_changed = False
+    # New URL: its code or alias may be cached as missing.
+    instance.redirect_changed = instance.pk is None
     if instance.pk is None:
         return
     old = ShortURL.objects.filter(pk=instance.pk).values(*REDIRECT_FIELDS).first()
@@ -56,9 +55,9 @@ def compare_redirect_fields(instance: ShortURL, **_: Any) -> None:
 
 @receiver(post_save, sender=ShortURL)
 def forget_saved(instance: ShortURL, **_: Any) -> None:
-    """A redirect field changed: drop the code's key and the saved alias's key."""
+    """New URL or a redirect field changed: drop the code's and both aliases' keys."""
     if instance.redirect_changed:
-        _forget(instance.short_code, instance.old_alias)
+        _forget(instance.short_code, instance.old_alias, instance.custom_alias)
 
 
 @receiver(post_delete, sender=ShortURL)

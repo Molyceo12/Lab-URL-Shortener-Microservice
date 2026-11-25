@@ -42,7 +42,7 @@ def archive_expired_urls() -> int:
 
 
 @shared_task
-def forget_again_task(short_code: str | None, alias: str | None) -> None:
+def forget_again_task(*values: str | None) -> None:
     """Second delete, a few seconds after a change: drops an old address a racing
     redirect cached between its database read and the first delete."""
-    forget(short_code, alias)
+    forget(*values)

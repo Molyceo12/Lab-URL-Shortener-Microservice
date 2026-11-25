@@ -1,6 +1,6 @@
 """Redis key names and how long a short URL stays cached."""
 
-from typing import TypedDict
+from typing import Literal, TypedDict
 
 from django.utils import timezone
 
@@ -8,6 +8,9 @@ from shortener.models import ShortURL
 
 # Short: a redirect racing an update can cache the old address until then.
 MAX_TTL = 60 * 60
+# Unknown codes are cached briefly, so repeats of one fake code skip the database.
+MISSING: Literal["missing"] = "missing"
+MISSING_TTL = 60
 
 
 class CachedURL(TypedDict):

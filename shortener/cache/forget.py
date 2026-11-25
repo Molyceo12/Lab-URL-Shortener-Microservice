@@ -13,9 +13,9 @@ def forget(*values: str | None) -> None:
         cache.delete_many(keys)
 
 
-def forget_url(short_code: str | None, alias: str | None) -> None:
-    """Forget a URL's code and saved alias once the transaction commits.
+def forget_url(*values: str | None) -> None:
+    """Forget a URL's code and aliases once the transaction commits.
 
     Earlier, a redirect could re-cache the old row before the change is saved.
     """
-    transaction.on_commit(lambda: forget(short_code, alias))
+    transaction.on_commit(lambda: forget(*values))
