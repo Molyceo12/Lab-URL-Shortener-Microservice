@@ -22,7 +22,6 @@ class SetTokenCookiesMixin(generics.GenericAPIView[Any]):
                 "access": api_settings.ACCESS_TOKEN_LIFETIME,
                 "refresh": api_settings.REFRESH_TOKEN_LIFETIME,
             }
-            # Same name and path each time, so a refresh replaces the old cookies.
             for cookie in (ACCESS_COOKIE, REFRESH_COOKIE):
                 token = response.data.pop(cookie["key"], None)
                 if token:
