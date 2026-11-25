@@ -61,10 +61,10 @@ def record_click(
         user_agent=user_agent,
         referrer=referrer,
     )
-    logger.info(
-        "Click on url_id=%s from ip=%s country=%s city=%s referrer=%s",
+    # DEBUG and no IP: one line per click is heavy, and the IP is personal data.
+    logger.debug(
+        "Click on url_id=%s country=%s city=%s referrer=%s",
         url_id,
-        ip_address,
         country,
         city,
         referrer,
