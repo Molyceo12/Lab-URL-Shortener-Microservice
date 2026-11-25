@@ -6,6 +6,7 @@ from celery import shared_task
 from django.db import IntegrityError, OperationalError
 from django.utils import timezone
 
+from shortener.cache.forget import forget
 from shortener.models import ShortURL
 from shortener.services.clicks import record_click
 
@@ -38,3 +39,10 @@ def archive_expired_urls() -> int:
     count = expired.update(is_active=False)
     logger.info("Archived %s expired short URLs", count)
     return count
+
+
+@shared_task
+def forget_again_task(short_code: str | None, alias: str | None) -> None:
+    """Second delete, a few seconds after a change: drops an old address a racing
+    redirect cached between its database read and the first delete."""
+    forget(short_code, alias)

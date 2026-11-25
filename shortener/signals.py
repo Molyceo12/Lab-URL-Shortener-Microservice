@@ -4,16 +4,39 @@ Signals catch every ``save()`` / ``delete()``: the API, admin, cascades, the she
 Bulk ``.update()`` / ``.delete()`` skip them and must clear the keys themselves.
 """
 
+import logging
 from typing import Any
 
+from django.db import transaction
 from django.db.models.signals import post_delete, post_save, pre_save
 from django.dispatch import receiver
+from kombu.exceptions import OperationalError
 
 from shortener.cache import forget_url
 from shortener.models import ShortURL
+from shortener.tasks import forget_again_task
+
+logger = logging.getLogger(__name__)
 
 # Only these change where or whether a redirect goes; title, tags... don't.
 REDIRECT_FIELDS = ("original_url", "custom_alias", "is_active", "expires_at")
+FORGET_AGAIN_AFTER = 5
+
+
+def _forget(short_code: str | None, alias: str | None) -> None:
+    """Drop the keys on commit, and again ``FORGET_AGAIN_AFTER`` seconds later."""
+    forget_url(short_code, alias)
+    transaction.on_commit(lambda: _forget_again(short_code, alias))
+
+
+def _forget_again(short_code: str | None, alias: str | None) -> None:
+    """Queue the second delete; with the broker down only the TTL is left."""
+    try:
+        forget_again_task.apply_async(
+            (short_code, alias), countdown=FORGET_AGAIN_AFTER, retry=False
+        )
+    except OperationalError:
+        logger.warning("Second cache delete skipped: broker unreachable")
 
 
 @receiver(pre_save, sender=ShortURL)
@@ -35,10 +58,10 @@ def compare_redirect_fields(instance: ShortURL, **_: Any) -> None:
 def forget_saved(instance: ShortURL, **_: Any) -> None:
     """A redirect field changed: drop the code's key and the saved alias's key."""
     if instance.redirect_changed:
-        forget_url(instance.short_code, instance.old_alias)
+        _forget(instance.short_code, instance.old_alias)
 
 
 @receiver(post_delete, sender=ShortURL)
 def forget_deleted(instance: ShortURL, **_: Any) -> None:
     """The row is gone: drop its keys."""
-    forget_url(instance.short_code, instance.custom_alias)
+    _forget(instance.short_code, instance.custom_alias)

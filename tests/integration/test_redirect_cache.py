@@ -1,6 +1,7 @@
 """``GET /<short_code>/`` served from the cache, and cleared on every change."""
 
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 from django.db import connection
@@ -117,3 +118,17 @@ def test_delete_or_cascade_clears_the_cache(
         (url if delete == "url" else url.owner).delete()
     assert get_cached("abc1234") is None
     assert client.get("/abc1234/").status_code == 404
+
+
+@pytest.mark.django_db
+def test_change_queues_a_second_delete(
+    django_capture_on_commit_callbacks: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """After a redirect change the keys are deleted again 5 s later (race cleanup)."""
+    send = MagicMock()
+    monkeypatch.setattr("shortener.signals.forget_again_task.apply_async", send)
+    url = make_url(custom_alias="docs")
+    with django_capture_on_commit_callbacks(execute=True):
+        url.original_url = "https://example.com/new/"
+        url.save()
+    send.assert_called_once_with(("abc1234", "docs"), countdown=5, retry=False)
