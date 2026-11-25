@@ -9,6 +9,7 @@ from django.test.utils import CaptureQueriesContext
 
 from shortener.cache import get_cached
 from tests.helpers import make_url
+from url_shortener import celery_app
 
 
 def _url_queries(client: Client, path: str) -> list[str]:
@@ -37,6 +38,29 @@ def test_first_visit_fills_the_cache_second_skips_the_database(
     assert not _url_queries(client, path)
     url.refresh_from_db()
     assert url.click_count == 2
+
+
+@pytest.mark.django_db
+def test_redis_down_still_redirects(
+    client: Client,
+    settings: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Cache and broker on a dead port → 302 at once; the click is lost and logged."""
+    dead = "redis://localhost:1/0"
+    settings.CACHES = {
+        "default": {
+            "BACKEND": "django_redis.cache.RedisCache",
+            "LOCATION": dead,
+            "OPTIONS": {"IGNORE_EXCEPTIONS": True},
+        }
+    }
+    monkeypatch.setitem(celery_app.conf, "task_always_eager", False)
+    monkeypatch.setitem(celery_app.conf, "broker_url", dead)
+    make_url()
+    assert client.get("/abc1234/").status_code == 302
+    assert "Click lost" in caplog.text
 
 
 @pytest.mark.django_db

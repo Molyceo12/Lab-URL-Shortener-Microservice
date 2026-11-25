@@ -18,12 +18,16 @@ def test_redirect_queues_the_click(
 ) -> None:
     """The redirect hands the click to Celery with plain values, then 302."""
     url = make_url()
-    delay = MagicMock()
-    monkeypatch.setattr("shortener.services.redirect.track_click_task.delay", delay)
+    send = MagicMock()
+    monkeypatch.setattr(
+        "shortener.services.redirect.track_click_task.apply_async", send
+    )
     response = client.get("/abc1234/", HTTP_USER_AGENT="pytest")
     assert response.status_code == 302
-    delay.assert_called_once_with(
-        url.pk, ip_address="127.0.0.1", user_agent="pytest", referrer=None
+    send.assert_called_once_with(
+        (url.pk,),
+        {"ip_address": "127.0.0.1", "user_agent": "pytest", "referrer": None},
+        retry=False,
     )
     assert not Click.objects.exists()
 

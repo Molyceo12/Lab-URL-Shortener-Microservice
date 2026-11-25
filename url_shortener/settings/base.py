@@ -184,7 +184,8 @@ REST_FRAMEWORK = {
     },
 }
 # Redis holds short URL lookups and rate limit counts, shared by every Gunicorn worker.
-# If Redis is down, cache calls fail quietly so redirects fall back to the database.
+# If Redis is down, cache calls fail quietly: redirects read the database,
+# and the click is lost.
 CACHES = {
     "default": {
         "BACKEND": "django_redis.cache.RedisCache",
