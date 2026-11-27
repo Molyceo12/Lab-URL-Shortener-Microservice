@@ -9,7 +9,7 @@ from accounts.models import User
 from accounts.services.register import register_user
 from accounts.utils.messages import EMAIL_TAKEN, REGISTER_MESSAGE
 from accounts.validations.password import check_password_rules
-from url_shortener.fields import MessageField
+from url_shortener.utils.fields import MessageField
 
 
 class RegisterSerializer(serializers.ModelSerializer[User]):

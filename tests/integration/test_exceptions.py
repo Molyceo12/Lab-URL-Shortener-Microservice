@@ -19,7 +19,10 @@ SERVER_ERROR = {"detail": "Internal server error."}
             "shortener.serializers.short_url.create_short_url",
             ("post", "/api/v1/urls/"),
         ),
-        ("shortener.services.redirect.ShortURL.objects.filter", ("get", "/abc1234/")),
+        (
+            "shortener.services.redirect.database.ShortURL.objects.filter",
+            ("get", "/abc1234/"),
+        ),
     ],
 )
 def test_crash_returns_json_500_and_logs(

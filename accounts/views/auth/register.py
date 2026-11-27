@@ -11,13 +11,13 @@ from url_shortener.exceptions import ErrorSerializer
 @extend_schema(
     responses={
         201: RegisterSerializer,
-        **dict.fromkeys([400, 429, 500], ErrorSerializer),
+        **dict.fromkeys([400, 429, 500, 503], ErrorSerializer),
     }
 )
 class RegisterView(generics.CreateAPIView):  # type: ignore[type-arg]
     """Create an account. Log in afterwards to get tokens.
 
-    5 tries per 3 minutes per IP; the 6th gets ``429``.
+    5 tries per 3 minutes per IP; the 6th gets ``429``; Redis down → ``503``.
     """
 
     serializer_class = RegisterSerializer

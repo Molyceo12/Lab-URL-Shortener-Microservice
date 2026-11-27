@@ -1,8 +1,7 @@
 """Production (Docker, server): debug pages off, HTTPS settings from ``.env``."""
 
-from decouple import config
-
 from url_shortener.settings.base import *  # noqa: F403  # pylint: disable=wildcard-import,unused-wildcard-import
+from url_shortener.settings.base import config
 
 DEBUG = False
 

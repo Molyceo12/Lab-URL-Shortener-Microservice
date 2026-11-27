@@ -1,105 +1,177 @@
 # URL Shortener Microservice
 
-A URL shortener (like Bitly) built with Django and Django REST Framework. It
-turns a long URL into a short code and redirects the short code back to the
-original URL.
+A URL shortener (like Bitly) built with Django and Django REST Framework.
 
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Django](https://img.shields.io/badge/Django-5.2%20LTS-0C4B33)
-![Coverage](https://img.shields.io/badge/coverage-100%25-brightgreen)
 
 ## Architecture
 
 ```mermaid
 graph LR
-    Client((Client)) -->|request| Gunicorn(Gunicorn<br/>8000)
-    Gunicorn --> Views(Django views)
+    Client((Client)) --> Web(Gunicorn<br/>8000)
 
-    Views --> A(List + create<br/>/api/v1/urls/)
-    Views --> B(Detail, update, delete<br/>/api/v1/urls/code/)
-    Views --> C(Redirect<br/>/code/)
+    subgraph Django
+        Auth(Auth + upgrade<br/>/api/v1/auth/)
+        URLs(URL API<br/>/api/v1/urls/)
+        Analytics(Analytics<br/>/api/v1/analytics/)
+        Redirect(Redirect<br/>/code/)
+        Health(Health<br/>/health/)
+    end
 
-    A --> DB[(PostgreSQL<br/>5432)]
-    B --> DB
-    C --> DB
+    Web --> Auth & URLs & Analytics & Redirect & Health
 
-    DB -->|JSON / 302| Client
+    Auth --> DB[(PostgreSQL)]
+    URLs --> DB
+    Analytics --> DB
+    Redirect -->|cache| Redis[(Redis)]
+    Redirect -->|miss| DB
+    Redirect -->|click task| Redis
+    Health --> DB & Redis
+
+    Redis --> Worker(Celery worker)
+    Beat(Celery Beat) -->|nightly archive| Redis
+    Worker --> DB
+
+    Web -.-> Log[/logs/app.log/]
+    Worker -.-> Log
+
+    Prometheus(Prometheus) -.->|/metrics| Web
+    Prometheus -.-> RE(Redis exporter) -.-> Redis
+    Prometheus -.-> PE(Postgres exporter) -.-> DB
+    Grafana(Grafana<br/>3000) -.-> Prometheus
 ```
-
-### Services overview
-
-- **Web (`web`)**: Gunicorn runs Django on port `8000`.
-  - **URL API** (`/api/v1/urls/`): create, list (filters, 20 per page), detail with
-    click stats, update and delete short URLs.
-  - **Redirect** (`/<code or alias>/`): sends the visitor on (`302`) and saves a click.
-  - **Swagger** (`/api/docs/`) and **Django admin** (`/admin/`).
-  - **Messages**: every success body has a `message` field first (a serializer field; lists put it on the page); errors keep DRF's shape (`{"detail": ...}` or field errors).
-  - **Logs**: console and `logs/app.log`, kept in the `app_logs` volume.
-- **PostgreSQL (`db`)**: stores users, short URLs, tags and clicks in the
-  `postgres_data` volume; open it from your PC on port `5433` (e.g. pgAdmin).
 
 ## Setup
 
 ```bash
-git clone https://github.com/Molyceo12/AmaliTech_Python_Backend_Labs.git
-cd AmaliTech_Python_Backend_Labs/DJANGO/url-shortener-microservice
-cp .env.example .env              # SECRET_KEY, ALLOWED_HOSTS, POSTGRES_*
+git clone https://github.com/Molyceo12/Lab-URL-Shortener-Microservice.git
+cd Lab-URL-Shortener-Microservice
+cp .env.example .env               # fill in the values
+python -c "import secrets; print(secrets.token_urlsafe(50))"   # SECRET_KEY (32+ chars), METRICS_TOKEN
 ```
 
-With Docker (Gunicorn + PostgreSQL 16):
+Docker, prod (Gunicorn, 3 workers):
 
 ```bash
-docker compose up --build -d       # start (Gunicorn + PostgreSQL)
-docker compose run --rm seed       # add the sample data (seeders)
-docker compose down -v             # stop and delete the database (fresh start)
+docker compose --profile prod up --build -d
+docker compose exec web python manage.py createsuperuser
+docker compose logs -f web
 ```
 
-Without Docker (SQLite):
+Docker, dev (auto-reload, seeders):
 
 ```bash
-python -m pip install poetry
-python -m poetry install
-python -m poetry run python manage.py migrate
-python -m poetry run python manage.py runserver
+docker compose --profile dev up --build -d
+docker compose exec web-dev python manage.py seed_dev
+docker compose exec web-dev python manage.py createsuperuser
+docker compose logs -f web-dev
 ```
 
-Tests and code checks:
+Docker, other:
 
 ```bash
-python -m poetry run python -m pytest --cov                 # run the tests with coverage
-python -m poetry run python -m pytest tests/unit          # unit tests only
-python -m poetry run python -m pytest tests/integration   # API + redirect tests only
-python -m poetry run python -m pre_commit run --all-files   # pre-commit hooks: ruff, Black, pylint, mypy
+docker compose ps                     # status (web shows healthy)
+docker compose logs -f worker         # Celery worker
+docker compose logs -f beat           # Celery Beat: one scheduler, runs the nightly archive
+docker compose up -d --scale worker=3 # more workers; the schedule still runs once
+docker compose down                   # stop
+docker compose down -v                # stop and delete data
 ```
 
-Admin user and sample data (seeders, dev only):
+Pre-commit hooks (ruff, Black, pylint, mypy):
 
 ```bash
-python -m poetry run python manage.py createsuperuser   # email, username, password
-python -m poetry run python manage.py seed_dev          # 1 user, tags, 5 URLs, clicks
+python -m pip install poetry && python -m poetry install   # tools for hooks and tests
+python -m poetry run pre-commit install           # run on every commit
+python -m poetry run pre-commit run --all-files   # run now
 ```
 
-Swagger UI: http://localhost:8000/api/docs/
-
-Logs go to the console and to `logs/app.log` (5 MB per file, last 3 kept;
-gitignored). In Docker the file lives in the `app_logs` volume:
+Tests:
 
 ```bash
-docker compose logs -f web                          # console logs
-docker compose exec web tail -f logs/app.log        # the log file
+python -m poetry run python -m pytest --cov
+python -m poetry run python -m pytest tests/unit
+python -m poetry run python -m pytest tests/integration
 ```
+
+## Links
+
+| What | URL |
+|---|---|
+| Swagger | http://localhost:8000/api/docs/ |
+| Admin | http://localhost:8000/admin/ |
+| Health | http://localhost:8000/health/ |
+| Grafana (dashboard "URL Shortener") | http://localhost:3000 |
 
 ## API endpoints
 
 | Method | Route | What it does |
 |---|---|---|
-| `POST` | `/api/v1/urls/` | creates a short URL (optional alias, expiry, title, description, tags) |
-| `GET` | `/api/v1/urls/` | lists short URLs, 20 per page |
-| `GET` | `/api/v1/urls/<short_code>/` | shows one URL with `total_clicks` and `clicks_by_country` |
-| `PUT` / `PATCH` | `/api/v1/urls/<short_code>/` | changes a URL |
-| `DELETE` | `/api/v1/urls/<short_code>/` | deletes a URL (204, no body) |
-| `GET` | `/<short_code or alias>/` | redirects to the original URL and records a click |
-| `GET` | `/api/docs/` | Swagger UI |
-| `GET` | `/api/schema/` | OpenAPI schema |
+| `POST` | `/api/v1/auth/register/` | create an account |
+| `POST` | `/api/v1/auth/login/` | access and refresh tokens in HttpOnly cookies (not in the JSON) |
+| `POST` | `/api/v1/auth/refresh/` | new access cookie replaces the expired one; new refresh cookie (old one stops working) |
+| `POST` | `/api/v1/auth/logout/` | log out: both tokens stop working, both cookies deleted |
+| `POST` | `/api/v1/account/upgrade/` | switch between Free and Premium |
+| `POST` | `/api/v1/urls/` | create a short URL |
+| `GET` | `/api/v1/urls/` | list your URLs (`?status=`, `?ordering=popular`, `?tag=`) |
+| `GET` | `/api/v1/urls/<short_code>/` | one URL with `clicks_by_country` |
+| `PUT` / `PATCH` | `/api/v1/urls/<short_code>/` | update a URL |
+| `DELETE` | `/api/v1/urls/<short_code>/` | delete a URL |
+| `GET` | `/api/v1/analytics/<short_code>/` | analytics (Premium) |
+| `GET` | `/<short_code or alias>/` | redirect |
+| `GET` | `/health/` | database and Redis status |
 
-List filters: `?status=active`, `?status=expired`, `?ordering=popular` (can be combined).
+After login the browser sends the `access` cookie with every request, Swagger
+included, so no **Authorize** step is needed. A `Bearer` header still works and
+wins over the cookie. When the access token expires (401), call
+`/api/v1/auth/refresh/`.
+
+**Why tokens are in cookies, not the JSON** (the brief says login returns them):
+login does return both tokens, as `HttpOnly` cookies. JavaScript can't read
+those, so an XSS bug can't steal a token; a token in the JSON would end up in
+`localStorage`, where any script can read it. `SameSite=Strict` keeps other sites
+from sending the cookies. Postman and Swagger keep cookies too, so nothing extra
+is needed to test.
+
+**Why `IsOwner`, not `IsOwnerOrReadOnly`** (named in the brief): with
+`IsOwnerOrReadOnly` anyone logged in could read any URL's details (target, clicks,
+countries) just by guessing its 7-character code. `IsOwner` keeps reads private
+too: only the owner can see, change or delete a URL. Anyone can still follow the
+public redirect `/<short_code>/`.
+
+If Redis is down, redirects still work: the URL is read from the database and
+the click is not counted (a warning is logged).
+
+Redirects are cached for up to 1 hour; unknown codes are cached as "missing"
+for 60 s, so repeats of a fake code skip the database. A change deletes the keys
+on commit and again 5 s later.
+
+Login and register are rate limited per IP. The IP is the connection's, not
+`X-Forwarded-For`, so a faked header doesn't reset the limit; behind a proxy set
+`NUM_PROXIES=1` in `.env`.
+
+| Endpoint | Limit |
+|---|---|
+| login | 5 per minute per IP, and 5 wrong passwords per 10 minutes per email |
+| register | 5 per 3 minutes per IP |
+
+The per-email limit stops many IPs together from guessing one account's password.
+Only wrong passwords count, and a right one clears them, so normal logins never
+add up. **Trade-off:** after 5 wrong tries the email is blocked for 10 minutes,
+for the owner too; that is the price of stopping guessing from many IPs.
+
+If Redis is down, login and register return `503` instead of running with no
+limit. **Why:** the limit protects passwords, so it fails closed: a few seconds
+without login is safer than unlimited guessing. Redirects and the other APIs
+keep working.
+
+Analytics runs its three click queries (per day, by country, referrers) at the
+same time, each in its own thread (`run_together`). **Why only there:** each
+thread opens a new database connection (a few ms). That pays off for analytics,
+whose GROUP BYs grow with a URL's clicks, but not for 1 ms lookups, so auth,
+create checks, redirects, pagination and `/health/` run their queries one by one.
+
+Each click carries a `click_id` (UUID) made by the redirect. If a worker crashes
+after saving but before the ack, the re-run task finds the `click_id` saved and
+skips it: a click is never lost and never counted twice.

@@ -26,7 +26,7 @@ def create_short_url(
     own = _owners_row(owner, original_url)
     if own is not None:
         return _resubmit(own, tags, details)
-    check_active_limit(owner, None, details.get("is_active", True))
+    check_active_limit(owner, None, details)
     try:
         with transaction.atomic():
             url = ShortURL.objects.create(
@@ -55,7 +55,7 @@ def _owners_row(owner: Any, original_url: str) -> ShortURL | None:
 
 def _resubmit(url: ShortURL, tags: Iterable[str], details: dict[str, Any]) -> ShortURL:
     """Save the details sent on the owner's existing row; mark it as resubmitted."""
-    check_active_limit(url.owner, url, details.get("is_active", url.is_active))
+    check_active_limit(url.owner, url, details)
     for field, value in details.items():
         setattr(url, field, value)
     try:

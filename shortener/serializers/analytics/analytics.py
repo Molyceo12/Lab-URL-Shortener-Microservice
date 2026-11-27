@@ -9,7 +9,7 @@ from shortener.serializers.analytics.day import DayClicksSerializer
 from shortener.serializers.analytics.referrer import ReferrerClicksSerializer
 from shortener.services.analytics import url_analytics
 from shortener.utils.messages import ANALYTICS_MESSAGE
-from url_shortener.fields import MessageField
+from url_shortener.utils.fields import MessageField
 
 
 class AnalyticsSerializer(

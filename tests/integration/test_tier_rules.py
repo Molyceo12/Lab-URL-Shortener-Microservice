@@ -59,6 +59,24 @@ def test_free_user_cannot_reactivate_at_the_limit(client: Client) -> None:
     assert response.json()["detail"] == LIMIT_MESSAGE
 
 
+@pytest.mark.parametrize(
+    "expires_at", [None, (timezone.now() + timedelta(days=1)).isoformat()]
+)
+def test_free_user_cannot_revive_an_expired_url_at_the_limit(
+    client: Client, expires_at: str | None
+) -> None:
+    """Reviving an expired URL counts like a new one."""
+    _fill_active_urls()
+    expire(make_url("old1111", expires_at=timezone.now() + timedelta(seconds=1)))
+    response = client.patch(
+        "/api/v1/urls/old1111/",
+        {"expires_at": expires_at},
+        content_type="application/json",
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"] == LIMIT_MESSAGE
+
+
 @pytest.mark.parametrize("tier", [User.Tier.PREMIUM, User.Tier.ADMIN])
 def test_premium_and_admin_have_no_limit(client: Client, me: User, tier: str) -> None:
     """Paid tiers can go past 10 active URLs."""

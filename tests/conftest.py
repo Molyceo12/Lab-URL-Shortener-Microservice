@@ -1,31 +1,81 @@
 """Shared test fixtures."""
 
 import importlib
+import logging
 from collections.abc import Iterator
 from types import ModuleType
 from typing import Any
 
 import pytest
-from django.core.cache import cache
+from django.core.cache import cache, caches
 from django.test import Client
 from rest_framework_simplejwt.tokens import AccessToken
 
 from accounts.models import User
 from tests.helpers import get_me
+from url_shortener import celery_app
 from url_shortener.settings import base
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _no_log_file() -> None:
+    """Tests mustn't write to logs/app.log; console and ``caplog`` still work."""
+    root = logging.getLogger()
+    for handler in list(root.handlers):
+        if isinstance(handler, logging.FileHandler):
+            root.removeHandler(handler)
+            handler.close()
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _eager_celery() -> None:
+    """Tasks run inside ``.delay()``: no Redis broker or worker in tests."""
+    celery_app.conf.task_always_eager = True
+    celery_app.conf.task_eager_propagates = True
 
 
 @pytest.fixture(autouse=True)
 def _clear_cache(settings: Any) -> None:
-    """Start each test with empty rate limit counters in an in-memory cache.
+    """Start each test with an empty in-memory cache.
 
-    The real cache is a database table; tests without the database can't use it,
-    and one test process has no workers to share counts with.
+    The real cache is Redis; tests run without a Redis server, and one test
+    process has no workers to share counts with.
     """
     settings.CACHES = {
-        "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}
+        "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
+        "throttle": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": "throttle",
+        },
     }
     cache.clear()
+    caches["throttle"].clear()
+
+
+class FakeRedis:
+    """The revoked-token store without a Redis server: ``SET ... EX`` and ``EXISTS``."""
+
+    def __init__(self) -> None:
+        """No keys yet."""
+        self.keys: dict[str, int] = {}
+
+    def set(self, key: str, _value: int, ex: int) -> None:
+        """Keep the key and its TTL."""
+        self.keys[key] = ex
+
+    def exists(self, key: str) -> int:
+        """1 if the key is there, like Redis."""
+        return int(key in self.keys)
+
+
+@pytest.fixture(name="redis", autouse=True)
+def fixture_redis(monkeypatch: pytest.MonkeyPatch) -> FakeRedis:
+    """Every test talks to this instead of Redis."""
+    fake = FakeRedis()
+    monkeypatch.setattr(
+        "accounts.services.tokens.get_redis_connection", lambda alias: fake
+    )
+    return fake
 
 
 @pytest.fixture(name="me")

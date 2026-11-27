@@ -1,4 +1,4 @@
-"""Mixins for account views that act on the logged-in user."""
+"""Act on the logged-in user."""
 
 from typing import Any
 

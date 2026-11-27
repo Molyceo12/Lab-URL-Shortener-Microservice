@@ -6,7 +6,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 
-from shortener.services.redirect import follow
+from shortener.services.redirect import shorturl_redirect
 from shortener.utils.parameters import CODE_OR_ALIAS
 from url_shortener.exceptions import ErrorSerializer
 
@@ -25,4 +25,4 @@ from url_shortener.exceptions import ErrorSerializer
 @permission_classes([AllowAny])
 def redirect_to_original(request: Request, short_code: str) -> HttpResponseRedirect:
     """302 to the saved URL (temporary, so later clicks still reach us)."""
-    return HttpResponseRedirect(follow(short_code, request))
+    return HttpResponseRedirect(shorturl_redirect(short_code, request))

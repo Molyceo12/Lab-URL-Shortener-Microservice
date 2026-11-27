@@ -1,9 +1,14 @@
 """Tests for the project settings and its entry points."""
 
+import copy
 import importlib
+import json
 import logging
+import logging.config
 import sys
+from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 import decouple
 import pytest
@@ -19,7 +24,12 @@ def test_values_come_from_the_environment(
     monkeypatch.setenv("ALLOWED_HOSTS", "example.com,api.example.com")
     importlib.reload(reload_base)
     assert reload_base.SECRET_KEY == "from-env-" + "x" * 32
-    assert reload_base.ALLOWED_HOSTS == ["example.com", "api.example.com"]
+    assert reload_base.ALLOWED_HOSTS == [
+        "example.com",
+        "api.example.com",
+        "web",
+        "web-dev",
+    ]
 
 
 def test_missing_secret_key_stops_the_app(
@@ -74,8 +84,27 @@ def test_entry_points_work(monkeypatch: pytest.MonkeyPatch) -> None:
     manage.main()
 
 
-def test_logs_are_also_saved_to_a_file() -> None:
-    """Every logger writes to ``logs/app.log`` too, not only the console."""
-    logging.getLogger("tests").warning("log file check")
-    log_file = settings.LOG_DIR / "app.log"
-    assert "WARNING tests: log file check" in log_file.read_text(encoding="utf-8")
+def test_logs_are_saved_to_a_file_as_json(tmp_path: Path) -> None:
+    """Our ``LOGGING`` writes every logger to the file, one JSON object per line.
+
+    The file is moved to ``tmp_path``, so the real ``logs/app.log`` (and old
+    lines in it) play no part; the root handlers are put back afterwards.
+    """
+    config: dict[str, Any] = copy.deepcopy(settings.LOGGING)
+    config["handlers"]["file"]["filename"] = tmp_path / "app.log"
+    root = logging.getLogger()
+    saved = root.handlers[:]
+    logging.config.dictConfig(config)
+    try:
+        logging.getLogger("tests").warning("log file check")
+    finally:
+        for handler in root.handlers:
+            handler.close()
+        root.handlers[:] = saved
+    line = (tmp_path / "app.log").read_text(encoding="utf-8").splitlines()[-1]
+    record = json.loads(line)
+    assert (record["levelname"], record["name"], record["message"]) == (
+        "WARNING",
+        "tests",
+        "log file check",
+    )

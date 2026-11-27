@@ -1,16 +1,9 @@
-"""Our own API errors, and a 500 that is logged instead of an HTML page."""
+"""Our own API errors, and the error shape shown in Swagger."""
 
-import logging
 from typing import Any
 
 from rest_framework import serializers, status
 from rest_framework.exceptions import APIException
-from rest_framework.response import Response
-from rest_framework.views import exception_handler
-
-logger = logging.getLogger(__name__)
-
-SERVER_ERROR = "Internal server error."
 
 
 class Conflict(APIException):
@@ -27,16 +20,11 @@ class Gone(APIException):
     default_detail = "Gone."
 
 
-def json_exception_handler(exc: Exception, context: dict[str, Any]) -> Response:
-    """DRF's own error body, e.g. ``{"detail": "Not found."}`` or field errors.
+class ServiceUnavailable(APIException):
+    """503: a service we need (e.g. Redis) is down; try again later."""
 
-    Any other error (a bug, the database down) is logged and becomes a JSON 500.
-    """
-    response = exception_handler(exc, context)
-    if response is None:
-        logger.error("Unhandled error in %s", context.get("view"), exc_info=exc)
-        return Response({"detail": SERVER_ERROR}, status=500)
-    return response
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    default_detail = "Service unavailable, try again later."
 
 
 # Only describes the error body for Swagger; it never saves anything.

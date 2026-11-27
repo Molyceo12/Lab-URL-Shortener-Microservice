@@ -6,6 +6,10 @@ USERNAME_TAKEN = "A user with that username already exists."
 
 LOGIN_MESSAGE = "Logged in."
 
+LOGGED_OUT = "Logged out."
+
+NOT_YOUR_TOKEN = "This refresh token belongs to another user."
+
 REFRESH_MESSAGE = "Token refreshed."
 
 REGISTER_MESSAGE = "Account created."

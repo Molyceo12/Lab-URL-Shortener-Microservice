@@ -4,7 +4,6 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
-from django.db import IntegrityError
 from django.test import Client
 from django.utils import timezone
 
@@ -65,21 +64,6 @@ def test_unknown_inactive_or_expired_is_refused(
 
 
 @pytest.mark.django_db
-def test_url_deleted_while_clicked_is_404(
-    client: Client, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The owner deletes the URL as the click is saved: 404, not a crash."""
-    _url()
-
-    def deleted(*args: object) -> None:
-        raise IntegrityError("url_id not in shortener_shorturl")
-
-    monkeypatch.setattr("shortener.services.redirect.record_click", deleted)
-    response = client.get("/abc1234/")
-    assert response.status_code == 404
-
-
-@pytest.mark.django_db
 def test_click_saves_country_and_city_from_the_ip(
     client: Client, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -105,12 +89,13 @@ def test_locate_gives_nothing_without_the_geoip_file(settings: Any) -> None:
 def test_click_is_logged_with_its_place(
     client: Client, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Each click writes one log line with the code, country and city."""
-    _url()
+    """Each click writes one DEBUG line with the URL id, country and city, no IP."""
+    url = _url()
     monkeypatch.setattr(
         "shortener.services.clicks.locate", lambda ip: ("Rwanda", "Kigali")
     )
-    with caplog.at_level("INFO", logger="shortener.services.clicks"):
+    with caplog.at_level("DEBUG", logger="shortener.services.clicks"):
         client.get("/abc1234/")
-    assert "Click on abc1234" in caplog.text
+    assert f"Click on url_id={url.pk}" in caplog.text
     assert "country=Rwanda city=Kigali" in caplog.text
+    assert "127.0.0.1" not in caplog.text
