@@ -32,14 +32,13 @@ def flush_batch(batch: list[tuple[int, ClickDetails]]) -> None:
 
     new_entries: list[tuple[int, ClickDetails]] = []
     for url_id, details in unique:
-        if details.click_id is not None:
-            if Click.objects.filter(
-                url_id=url_id, click_id=details.click_id
-            ).exists():
-                logger.warning(
-                    "Click skipped: click_id=%s already saved", details.click_id
-                )
-                continue
+        if details.click_id is not None and Click.objects.filter(
+            url_id=url_id, click_id=details.click_id
+        ).exists():
+            logger.warning(
+                "Click skipped: click_id=%s already saved", details.click_id
+            )
+            continue
         new_entries.append((url_id, details))
 
     if not new_entries:
