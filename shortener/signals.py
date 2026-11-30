@@ -15,6 +15,7 @@ from kombu.exceptions import OperationalError
 from shortener.cache import forget_url
 from shortener.models import ShortURL
 from shortener.tasks import forget_again_task
+from shortener.utils.circuit_breaker import is_open, trip
 
 logger = logging.getLogger(__name__)
 
@@ -38,9 +39,13 @@ def _forget(*values: str | None) -> None:
 
 def _forget_again(*values: str | None) -> None:
     """Queue the second delete; with the broker down only the TTL is left."""
+    if is_open():
+        logger.warning("Second cache delete skipped: Redis circuit open")
+        return
     try:
         forget_again_task.apply_async(values, countdown=FORGET_AGAIN_AFTER, retry=False)
     except OperationalError:
+        trip()
         logger.warning("Second cache delete skipped: broker unreachable")
 
 

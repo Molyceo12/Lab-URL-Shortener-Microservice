@@ -189,24 +189,28 @@ REST_FRAMEWORK = {
 }
 # Redis holds short URL lookups and rate limit counts, shared by every Gunicorn worker.
 # Rate limits use the ``throttle`` alias, which fails closed instead.
-# If Redis is down, cache calls fail quietly: redirects read the database,
-# and the click is lost.
+# If Redis is down, short-URL cache helpers catch errors and trip a circuit breaker:
+# redirects read the database, and the click is lost.
 # Give up on Redis after 1 s, so a down Redis can't hold a request for long.
 REDIS_TIMEOUTS = {"SOCKET_CONNECT_TIMEOUT": 1, "SOCKET_TIMEOUT": 1}
 CACHES = {
     "default": {
         "BACKEND": "django_redis.cache.RedisCache",
         "LOCATION": config("REDIS_URL", default="redis://localhost:6380/0"),
-        "OPTIONS": {"IGNORE_EXCEPTIONS": True, **REDIS_TIMEOUTS},
+        "OPTIONS": {
+            "SERIALIZER": "django_redis.serializers.json.JSONSerializer",
+            **REDIS_TIMEOUTS,
+        },
     },
-    # Rate limit counts: Redis errors are raised, so login fails closed (503).
     "throttle": {
         "BACKEND": "django_redis.cache.RedisCache",
         "LOCATION": config("REDIS_URL", default="redis://localhost:6380/0"),
-        "OPTIONS": REDIS_TIMEOUTS,
+        "OPTIONS": {
+            "SERIALIZER": "django_redis.serializers.json.JSONSerializer",
+            **REDIS_TIMEOUTS,
+        },
     },
 }
-DJANGO_REDIS_LOG_IGNORED_EXCEPTIONS = True
 
 # Celery queues tasks in Redis DB 1, apart from the cache in DB 0.
 CELERY_BROKER_URL = config("CELERY_BROKER_URL", default="redis://localhost:6380/1")

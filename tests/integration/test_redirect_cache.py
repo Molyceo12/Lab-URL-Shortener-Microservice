@@ -10,6 +10,8 @@ from django.test import Client
 from django.test.utils import CaptureQueriesContext
 
 from shortener.cache import MISSING, get_cached
+from shortener.models import ShortURL
+from shortener.services.clicks.flush import flush
 from tests.helpers import make_url
 from url_shortener import celery_app
 from url_shortener.settings import base
@@ -34,11 +36,13 @@ def test_first_visit_fills_the_cache_second_skips_the_database(
     """Miss → one URL lookup, then cached; hit → no lookup, click still saved."""
     url = make_url(custom_alias="docs")
     assert len(_url_queries(client, path)) == 1
+    flush()
     assert get_cached(path.strip("/")) == {
         "id": url.pk,
         "original_url": url.original_url,
     }
     assert not _url_queries(client, path)
+    flush()
     url.refresh_from_db()
     assert url.click_count == 2
 
@@ -50,7 +54,7 @@ def test_redis_down_still_redirects(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Redis host not answering → 302 within seconds (1 s timeouts); click lost."""
+    """First hanging redirect trips the breaker (~1 s); later ones skip Redis."""
     # A non-routable address hangs instead of refusing, like a stopped Redis host.
     dead = "redis://10.255.255.1:6379/0"
     settings.CACHES = {
@@ -60,10 +64,16 @@ def test_redis_down_still_redirects(
     monkeypatch.setitem(celery_app.conf, "task_always_eager", False)
     monkeypatch.setitem(celery_app.conf, "broker_url", dead)
     make_url()
-    start = time.monotonic()
+    first_start = time.monotonic()
     assert client.get("/abc1234/").status_code == 302
-    assert time.monotonic() - start < 5
-    assert "Click lost" in caplog.text
+    flush()
+    assert time.monotonic() - first_start < 2.5
+    url = ShortURL.objects.get(short_code="abc1234")
+    assert url.click_count == 1
+
+    second_start = time.monotonic()
+    assert client.get("/abc1234/").status_code == 302
+    assert time.monotonic() - second_start < 0.5
 
 
 @pytest.mark.django_db

@@ -8,7 +8,8 @@ from django.utils import timezone
 
 from shortener.cache.forget import forget
 from shortener.models import Click, ShortURL
-from shortener.services.clicks import record_click
+from shortener.services.clicks.click_details import ClickDetails
+from shortener.services.clicks.flush_batch import flush_batch
 
 logger = logging.getLogger(__name__)
 
@@ -21,14 +22,15 @@ def track_click_task(
     referrer: str | None,
     click_id: str | None = None,
 ) -> None:
-    """Save one click (write-behind: the redirect doesn't wait for it).
+    """Save one click in bulk (write-behind: the redirect doesn't wait for it).
 
     Database unreachable → retried after 1s, 2s, 4s. URL deleted before the task
     ran → the click is dropped: retrying can't bring the URL back. Run twice with
     one ``click_id`` (crash before the ack) → saved once.
     """
+    details = ClickDetails(ip_address, user_agent or "", referrer, click_id or "")
     try:
-        record_click(url_id, ip_address, user_agent, referrer, click_id)
+        flush_batch([(url_id, details)])
     except IntegrityError:
         # Two runs at once can both pass the click_id check; the unique rule stops one.
         if click_id and Click.objects.filter(url_id=url_id, click_id=click_id).exists():

@@ -6,11 +6,15 @@ from django.core.cache import cache
 
 from shortener.cache.keys import MISSING, MISSING_TTL, CachedURL, cache_key, ttl_for
 from shortener.models import ShortURL
+from shortener.utils.circuit_breaker import call_cache
 
 
 def get_cached(value: str) -> CachedURL | Literal["missing"] | None:
     """The cached URL, ``MISSING`` for an unknown code, or ``None`` on a miss."""
-    found: CachedURL | Literal["missing"] | None = cache.get(cache_key(value))
+    key = cache_key(value)
+    found: CachedURL | Literal["missing"] | None = call_cache(
+        lambda: cache.get(key), None
+    )
     return found
 
 
@@ -19,9 +23,11 @@ def set_cached(value: str, url: ShortURL) -> None:
     ttl = ttl_for(url)
     if ttl > 0:
         entry: CachedURL = {"id": url.pk, "original_url": str(url.original_url)}
-        cache.set(cache_key(value), entry, ttl)
+        key = cache_key(value)
+        call_cache(lambda: cache.set(key, entry, ttl), None)
 
 
 def set_missing(value: str) -> None:
     """Remember for ``MISSING_TTL`` seconds that no URL has this code or alias."""
-    cache.set(cache_key(value), MISSING, MISSING_TTL)
+    key = cache_key(value)
+    call_cache(lambda: cache.set(key, MISSING, MISSING_TTL), None)
