@@ -28,7 +28,7 @@ def track_click_task(
     ran → the click is dropped: retrying can't bring the URL back. Run twice with
     one ``click_id`` (crash before the ack) → saved once.
     """
-    details = ClickDetails(ip_address, user_agent or "", referrer, click_id or "")
+    details = ClickDetails(ip_address, user_agent or "", referrer, click_id)
     try:
         flush_batch([(url_id, details)])
     except IntegrityError:

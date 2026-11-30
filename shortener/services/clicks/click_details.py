@@ -16,7 +16,7 @@ class ClickDetails:
     ip_address: str | None
     user_agent: str
     referrer: str | None
-    click_id: str
+    click_id: str | None
 
     @classmethod
     def from_request(cls, request: Request) -> "ClickDetails":

@@ -6,6 +6,7 @@ from rest_framework_simplejwt.views import TokenRefreshView
 from accounts.serializers import RefreshSerializer
 from accounts.utils.mixins import ReadRefreshCookieMixin, SetTokenCookiesMixin
 from url_shortener.exceptions import ErrorSerializer
+from url_shortener.utils.throttles import ScopedMinutesThrottle
 
 
 @extend_schema(
@@ -20,3 +21,5 @@ class RefreshView(ReadRefreshCookieMixin, SetTokenCookiesMixin, TokenRefreshView
     """A ``refresh`` token → new ``access`` and ``refresh`` cookies."""
 
     serializer_class = RefreshSerializer
+    throttle_scope = "refresh"
+    throttle_classes = [ScopedMinutesThrottle]

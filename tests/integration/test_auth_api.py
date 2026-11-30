@@ -239,11 +239,15 @@ def test_redis_down_fails_closed(client: Client, settings: Any, path: str) -> No
     assert client.post(path, body, content_type="application/json").status_code == 503
 
 
-def test_refresh_has_no_limit(client: Client) -> None:
-    """A fake token can't pass the signature check, so refresh isn't throttled."""
+def test_refresh_is_rate_limited(client: Client) -> None:
+    """Refresh is throttled at 20/min per IP; after 20 requests it returns 429."""
     path = "/api/v1/auth/refresh/"
-    for _ in range(30):
-        assert client.post(path, {}, content_type="application/json").status_code == 400
+    statuses = []
+    for _ in range(25):
+        response = client.post(path, {}, content_type="application/json")
+        statuses.append(response.status_code)
+    assert statuses.count(400) == 20
+    assert statuses.count(429) == 5
 
 
 def test_register_block_lasts_3_minutes(

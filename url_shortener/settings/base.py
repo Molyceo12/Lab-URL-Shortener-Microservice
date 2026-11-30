@@ -183,6 +183,11 @@ REST_FRAMEWORK = {
         "login": "5/min",
         "login_email": "5/10min",
         "register": "5/3min",
+        "redirect": "30/min",
+        "refresh": "20/min",
+        "logout": "30/min",
+        "upgrade": "10/min",
+        "urls": "10/min",
     },
     # Proxies in front of Gunicorn: 0 → the socket IP; X-Forwarded-For can be faked.
     "NUM_PROXIES": config("NUM_PROXIES", default=0, cast=int),

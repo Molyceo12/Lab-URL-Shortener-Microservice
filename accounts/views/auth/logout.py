@@ -10,6 +10,7 @@ from rest_framework_simplejwt.views import TokenViewBase
 from accounts.serializers import LogoutSerializer
 from accounts.utils.mixins import DeleteTokenCookiesMixin, ReadRefreshCookieMixin
 from url_shortener.exceptions import ErrorSerializer
+from url_shortener.utils.throttles import ScopedMinutesThrottle
 
 # simplejwt's token views need no login; logout needs the access token.
 AUTHENTICATION = api_settings.DEFAULT_AUTHENTICATION_CLASSES
@@ -29,3 +30,5 @@ class LogoutView(ReadRefreshCookieMixin, DeleteTokenCookiesMixin, TokenViewBase)
     permission_classes: Any = [IsAuthenticated]
     authentication_classes: Any = AUTHENTICATION
     serializer_class = LogoutSerializer
+    throttle_scope = "logout"
+    throttle_classes = [ScopedMinutesThrottle]
