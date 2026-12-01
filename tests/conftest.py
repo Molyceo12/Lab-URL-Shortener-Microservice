@@ -12,6 +12,8 @@ from django.test import Client
 from rest_framework_simplejwt.tokens import AccessToken
 
 from accounts.models import User
+from shortener.services.clicks.flush import _buffer, _lock
+from shortener.utils.circuit_breaker import reset
 from tests.helpers import get_me
 from url_shortener import celery_app
 from url_shortener.settings import base
@@ -50,6 +52,9 @@ def _clear_cache(settings: Any) -> None:
     }
     cache.clear()
     caches["throttle"].clear()
+    reset()
+    with _lock:
+        _buffer.clear()
 
 
 class FakeRedis:

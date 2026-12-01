@@ -6,6 +6,7 @@ from rest_framework import generics
 from accounts.serializers import UpgradeSerializer
 from accounts.utils.mixins import CurrentUserUpdateMixin
 from url_shortener.exceptions import ErrorSerializer
+from url_shortener.utils.throttles import ScopedMinutesThrottle
 
 
 @extend_schema(
@@ -19,3 +20,5 @@ class UpgradeView(CurrentUserUpdateMixin, generics.UpdateAPIView):  # type: igno
 
     serializer_class = UpgradeSerializer
     http_method_names = ["post"]
+    throttle_scope = "upgrade"
+    throttle_classes = [ScopedMinutesThrottle]

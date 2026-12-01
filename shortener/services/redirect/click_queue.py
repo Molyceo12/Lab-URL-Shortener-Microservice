@@ -1,20 +1,12 @@
-"""Hand a click to Celery without making the redirect wait or fail."""
+"""Queue clicks in memory; flushes to the DB in bulk (20 clicks or 5 seconds)."""
 
 import logging
-from dataclasses import asdict
 
-from kombu.exceptions import OperationalError
-
-from shortener.services.clicks import ClickDetails
-from shortener.tasks import track_click_task
+from shortener.services.clicks import ClickDetails, add_click
 
 logger = logging.getLogger(__name__)
 
 
 def queue_click(url_id: int, details: ClickDetails) -> None:
-    """Queue the click; with the broker down it is lost, not the redirect."""
-    try:
-        # No publish retries: a down broker would hold the redirect for seconds.
-        track_click_task.apply_async((url_id,), asdict(details), retry=False)
-    except OperationalError:
-        logger.warning("Click lost: broker unreachable, url_id=%s", url_id)
+    """Buffer the click; it is written to the DB in bulk, never lost to Redis/Celery."""
+    add_click(url_id, details)

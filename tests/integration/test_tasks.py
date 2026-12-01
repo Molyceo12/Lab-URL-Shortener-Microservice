@@ -2,7 +2,7 @@
 
 from datetime import timedelta
 from typing import Any
-from unittest.mock import ANY, MagicMock
+from unittest.mock import MagicMock
 
 import pytest
 from django.test import Client
@@ -17,24 +17,19 @@ from tests.helpers import expire, make_url
 def test_redirect_queues_the_click(
     client: Client, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The redirect hands the click to Celery with plain values, then 302."""
+    """The redirect hands the click to the buffer, then 302."""
     url = make_url()
     send = MagicMock()
-    monkeypatch.setattr(
-        "shortener.services.redirect.click_queue.track_click_task.apply_async", send
-    )
+    monkeypatch.setattr("shortener.services.redirect.click_queue.add_click", send)
     response = client.get("/abc1234/", HTTP_USER_AGENT="pytest")
     assert response.status_code == 302
-    send.assert_called_once_with(
-        (url.pk,),
-        {
-            "ip_address": "127.0.0.1",
-            "user_agent": "pytest",
-            "referrer": None,
-            "click_id": ANY,
-        },
-        retry=False,
-    )
+    send.assert_called_once()
+    args, _ = send.call_args
+    assert args[0] == url.pk
+    assert args[1].ip_address == "127.0.0.1"
+    assert args[1].user_agent == "pytest"
+    assert args[1].referrer is None
+    assert args[1].click_id is not None
     assert not Click.objects.exists()
 
 

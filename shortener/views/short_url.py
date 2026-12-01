@@ -21,6 +21,7 @@ from shortener.utils.pagination import ShortURLPagination
 from shortener.utils.parameters import CODE_OR_ALIAS
 from shortener.utils.serializer_classes import SHORT_URL_SERIALIZERS
 from url_shortener.exceptions import ErrorSerializer
+from url_shortener.utils.throttles import ScopedMinutesThrottle
 
 ERRORS = {400: ErrorSerializer, 401: ErrorSerializer, 500: ErrorSerializer}
 DETAIL_ERRORS = {**ERRORS, 403: ErrorSerializer, 404: ErrorSerializer}
@@ -77,3 +78,5 @@ class ShortURLViewSet(
     filter_backends = [ShortURLFilter]
     pagination_class = ShortURLPagination
     lookup_field = "short_code"
+    throttle_scope = "urls"
+    throttle_classes = [ScopedMinutesThrottle]
