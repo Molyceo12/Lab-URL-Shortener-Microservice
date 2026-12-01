@@ -1,5 +1,6 @@
 """Tests for ``/api/v1/auth/``: register, login, refresh."""
 
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -9,7 +10,6 @@ from rest_framework.exceptions import ValidationError
 from accounts.models import User
 from accounts.serializers import RegisterSerializer
 from tests.helpers import make_url
-from url_shortener.utils.throttles import ScopedMinutesThrottle
 
 pytestmark = pytest.mark.django_db
 
@@ -182,9 +182,9 @@ def test_sixth_register_gets_429(client: Client) -> None:
 
 
 @pytest.mark.usefixtures("user")
-def test_sixth_login_for_one_email_gets_429(client: Client) -> None:
-    """5 tries per 10 minutes per email, even from 5 IPs; case doesn't matter."""
-    for n in range(5):
+def test_twenty_wrong_from_many_ips_blocks_the_email(client: Client) -> None:
+    """20 wrong passwords per 10 min per email, even from 20 IPs; any case."""
+    for n in range(20):
         response = client.post(
             "/api/v1/auth/login/",
             {"email": "ANN@example.com", "password": "wrong-guess"},
@@ -255,7 +255,10 @@ def test_register_block_lasts_3_minutes(
 ) -> None:
     """Still refused 2 minutes later; allowed again after 3."""
     now = [1000.0]
-    monkeypatch.setattr(ScopedMinutesThrottle, "timer", lambda self: now[0])
+    # The window is the counter key's expiry, so move the test cache's clock.
+    clock = SimpleNamespace(time=lambda: now[0])
+    monkeypatch.setattr("django.core.cache.backends.locmem.time", clock)
+    monkeypatch.setattr("django.core.cache.backends.base.time", clock)
     path = "/api/v1/auth/register/"
     for _ in range(5):
         client.post(path, {}, content_type="application/json")

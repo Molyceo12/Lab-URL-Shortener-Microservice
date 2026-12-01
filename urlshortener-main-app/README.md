@@ -153,7 +153,7 @@ Login and register are rate limited per IP. The IP is the connection's, not
 
 | Endpoint | Limit |
 |---|---|
-| login | 5 per minute per IP, and 5 wrong passwords per 10 minutes per email |
+| login | 5 per minute per IP; 5 wrong passwords per 10 minutes per IP and email; 20 per email from any IP |
 | register | 5 per 3 minutes per IP |
 
 The per-email limit stops many IPs together from guessing one account's password.

@@ -23,7 +23,7 @@ class LoginEmailThrottle(MinutesThrottleMixin):
         return True
 
     def allow_request(self, request: Request, _view: object) -> bool:
-        """Check the per-(IP,email) counter without incrementing on success."""
+        """Check both counters without incrementing on success."""
         if self.get_rate() is None:
             return True
         email = str(request.data.get("email", "")).strip().lower()
@@ -34,10 +34,16 @@ class LoginEmailThrottle(MinutesThrottleMixin):
             "scope": self.scope,
             "ident": f"{ip}:{email}",
         }
+        email_key = self.cache_format % {
+            "scope": self.scope + "_global",
+            "ident": email,
+        }
         try:
-            client = self.cache.client.get_client(write=True)
-            current = client.get(ip_email_key)
-            if current is not None and int(current.decode()) >= 5:
+            per_ip = self.cache.get(ip_email_key)
+            per_email = self.cache.get(email_key)
+            if (per_ip is not None and int(per_ip) >= 5) or (
+                per_email is not None and int(per_email) >= 20
+            ):
                 return self.throttle_failure()
         except (ConnectionInterrupted, RedisError):
             raise ServiceUnavailable() from None

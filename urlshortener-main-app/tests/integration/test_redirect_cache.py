@@ -52,12 +52,12 @@ def test_redis_down_still_redirects(
     client: Client,
     settings: Any,
     monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """First hanging redirect trips the breaker (~1 s); later ones skip Redis."""
     # A non-routable address hangs instead of refusing, like a stopped Redis host.
     dead = "redis://10.255.255.1:6379/0"
     settings.CACHES = {
+        **settings.CACHES,
         "default": {**settings.CACHES["default"], **base.CACHES["default"]},
     }
     settings.CACHES["default"]["LOCATION"] = dead

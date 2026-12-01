@@ -3,9 +3,8 @@
 import string
 from typing import Any, cast
 
-from django.core.cache import caches
+from django.core.cache import BaseCache, caches
 from django.utils.connection import ConnectionProxy
-from django_redis.cache import RedisCache
 from django_redis.exceptions import ConnectionInterrupted
 from redis.exceptions import RedisError
 from rest_framework.request import Request
@@ -16,14 +15,6 @@ from url_shortener.exceptions import ServiceUnavailable
 
 SECONDS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
 
-_INCR_EXPIRE_LUA = """
-local count = redis.call('INCR', KEYS[1])
-if count == 1 then
-    redis.call('EXPIRE', KEYS[1], ARGV[1])
-end
-return count
-"""
-
 
 class MinutesThrottleMixin(SimpleRateThrottle):  # pylint: disable=abstract-method
     """``5/3min`` periods; Redis down → ``503``, never an open door."""
@@ -31,12 +22,12 @@ class MinutesThrottleMixin(SimpleRateThrottle):  # pylint: disable=abstract-meth
     throttle_scope: str | None = None
 
     # Unlike ``default``, the ``throttle`` cache doesn't hide Redis errors.
-    cache = cast(RedisCache, ConnectionProxy(caches, "throttle"))
+    cache = cast(BaseCache, ConnectionProxy(caches, "throttle"))
 
     def get_rate(self) -> str | None:
         """Resolve the rate from ``self.rate`` or ``DEFAULT_THROTTLE_RATES[scope]``."""
         rate = getattr(self, "rate", None)
-        scope = getattr(self, "throttle_scope", None)
+        scope = getattr(self, "throttle_scope", None) or getattr(self, "scope", None)
         if rate is None and scope:
             try:
                 rate_val = api_settings.DEFAULT_THROTTLE_RATES[scope]
@@ -55,12 +46,25 @@ class MinutesThrottleMixin(SimpleRateThrottle):  # pylint: disable=abstract-meth
         return int(num), count * SECONDS[unit[0]]
 
     def _atomic_incr(self, key: str, seconds: int) -> int:
-        """Atomically increment ``key`` and set its expiry on first hit."""
-        client = self.cache.client.get_client(write=True)
-        return cast(int, client.eval(_INCR_EXPIRE_LUA, 1, key, seconds))
+        """Add 1 to ``key``; the first hit starts its ``seconds`` window.
+
+        ``add`` (SET NX) and ``incr`` (INCR) are atomic on Redis, and the
+        test cache has them too.
+        """
+        if self.cache.add(key, 1, seconds):
+            return 1
+        try:
+            return self.cache.incr(key)
+        except ValueError:  # the window ended between add and incr
+            self.cache.add(key, 1, seconds)
+            return 1
 
     def allow_request(self, request: Request, view: Any) -> bool:
         """Increment the counter atomically; can't reach Redis → ``503``."""
+        if self.throttle_scope is None:
+            self.throttle_scope = getattr(view, "throttle_scope", None)
+        # ScopedRateThrottle builds its cache key from ``scope``.
+        self.scope = self.throttle_scope or getattr(self, "scope", None)
         rate = self.get_rate()
         if rate is None:
             return True
@@ -78,3 +82,11 @@ class MinutesThrottleMixin(SimpleRateThrottle):  # pylint: disable=abstract-meth
         if count > self.num_requests:
             return self.throttle_failure()
         return True
+
+    def wait(self) -> float | None:
+        """Seconds to ``Retry-After``: at most one full window.
+
+        DRF's version reads ``history``, which these counters don't keep.
+        """
+        duration = getattr(self, "duration", None)
+        return float(duration) if duration else None
