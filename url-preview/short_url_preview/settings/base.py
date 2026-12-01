@@ -31,6 +31,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "rest_framework",
+    "drf_spectacular",
     "preview_app",
 ]
 
@@ -109,4 +110,14 @@ LOGGING = {
         "console": {"class": "logging.StreamHandler", "formatter": "json"},
     },
     "root": {"handlers": ["console"], "level": "INFO"},
+}
+
+# drf-spectacular builds the OpenAPI schema shown at /api/docs/.
+REST_FRAMEWORK = {
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+}
+SPECTACULAR_SETTINGS = {
+    "TITLE": "URL Preview API",
+    "DESCRIPTION": "Fetch a page's title, description and favicon.",
+    "VERSION": "1.0.0",
 }

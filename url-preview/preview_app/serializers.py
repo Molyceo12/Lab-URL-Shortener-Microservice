@@ -30,3 +30,9 @@ class PreviewResponseSerializer(
     title = serializers.CharField(allow_blank=True)
     description = serializers.CharField(allow_blank=True)
     favicon = serializers.URLField(allow_blank=True)
+
+
+class ErrorSerializer(serializers.Serializer[Any]):  # pylint: disable=abstract-method
+    """``{"detail": "..."}``, the body of 415 and 502 errors."""
+
+    detail = serializers.CharField()

@@ -1,13 +1,27 @@
 """``POST /preview/``: a URL's title, description and favicon."""
 
+from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework.decorators import api_view
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from preview_app.serializers import PreviewRequestSerializer, PreviewResponseSerializer
+from preview_app.serializers import (
+    ErrorSerializer,
+    PreviewRequestSerializer,
+    PreviewResponseSerializer,
+)
 from preview_app.services import fetch_preview
 
 
+@extend_schema(
+    request=PreviewRequestSerializer,
+    responses={
+        200: PreviewResponseSerializer,
+        400: OpenApiResponse(description='Bad URL, e.g. {"url": ["..."]}.'),
+        415: ErrorSerializer,
+        502: ErrorSerializer,
+    },
+)
 @api_view(["POST"])
 def preview(request: Request) -> Response:
     """``{"url"}`` → ``{"title", "description", "favicon"}``."""

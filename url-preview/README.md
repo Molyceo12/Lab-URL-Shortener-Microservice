@@ -33,6 +33,8 @@ url-preview/
 
 ## API Endpoint
 
+Swagger: `http://localhost:8001/api/docs/` (schema at `/api/schema/`).
+
 **POST** `/preview/`
 
 Request:
