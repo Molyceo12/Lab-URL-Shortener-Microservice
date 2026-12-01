@@ -1,10 +1,7 @@
 """Per-email login limit: counts wrong passwords only."""
 
-from typing import Any
-
 from django_redis.exceptions import ConnectionInterrupted
 from redis.exceptions import RedisError
-
 from rest_framework.request import Request
 
 from url_shortener.exceptions import ServiceUnavailable
@@ -25,7 +22,7 @@ class LoginEmailThrottle(MinutesThrottleMixin):
         """Checked here, counted after the password check."""
         return True
 
-    def allow_request(self, request: Request, view: Any) -> bool:
+    def allow_request(self, request: Request, _view: object) -> bool:
         """Check the per-(IP,email) counter without incrementing on success."""
         if self.get_rate() is None:
             return True
@@ -46,7 +43,7 @@ class LoginEmailThrottle(MinutesThrottleMixin):
             raise ServiceUnavailable() from None
         return True
 
-    def record_failure(self, request: Request, view: Any) -> None:
+    def record_failure(self, request: Request, _view: object) -> None:
         """Count one wrong password under both counters."""
         email = str(request.data.get("email", "")).strip().lower()
         if not email:
@@ -67,7 +64,7 @@ class LoginEmailThrottle(MinutesThrottleMixin):
         }
         self._atomic_incr(email_key, 600)
 
-    def reset(self, request: Request, view: Any) -> None:
+    def reset(self, request: Request, _view: object) -> None:
         """Right password: earlier failures no longer count."""
         email = str(request.data.get("email", "")).strip().lower()
         if not email:
@@ -81,7 +78,7 @@ class LoginEmailThrottle(MinutesThrottleMixin):
             self.cache_format % {"scope": self.scope + "_global", "ident": email}
         )
 
-    def get_cache_key(self, request: Request, view: Any) -> str | None:
+    def get_cache_key(self, request: Request, _view: object) -> str | None:
         """The lowercased email; no email → not counted (the serializer says 400)."""
         email = str(request.data.get("email", "")).strip().lower()
         if not email:
