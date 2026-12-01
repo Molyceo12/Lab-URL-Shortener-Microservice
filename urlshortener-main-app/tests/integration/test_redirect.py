@@ -72,7 +72,7 @@ def test_click_saves_country_and_city_from_the_ip(
     """The IP is looked up (GeoLite2) and the place is saved on the click."""
     _url()
     monkeypatch.setattr(
-        "shortener.services.clicks.locate", lambda ip: ("Rwanda", "Kigali")
+        "shortener.services.geo.locate", lambda ip: ("Rwanda", "Kigali")
     )
     client.get("/abc1234/")
     flush()
@@ -95,7 +95,7 @@ def test_click_is_logged_with_its_place(
     """Each click writes one DEBUG line with the URL id, country and city, no IP."""
     url = _url()
     monkeypatch.setattr(
-        "shortener.services.clicks.locate", lambda ip: ("Rwanda", "Kigali")
+        "shortener.services.geo.locate", lambda ip: ("Rwanda", "Kigali")
     )
     with caplog.at_level("DEBUG", logger="shortener.services.clicks.flush_batch"):
         client.get("/abc1234/")

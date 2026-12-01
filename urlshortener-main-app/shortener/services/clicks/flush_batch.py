@@ -6,7 +6,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import F
 
 from shortener.models import Click, ShortURL
-from shortener.services import clicks
+from shortener.services import geo
 from shortener.services.clicks.click_details import ClickDetails
 
 logger = logging.getLogger(__name__)
@@ -63,7 +63,7 @@ def flush_batch(batch: list[tuple[int, ClickDetails]]) -> None:
     ip_geo: dict[str, tuple[str | None, str | None]] = {}
     for _, details in new_entries:
         if details.ip_address and details.ip_address not in ip_geo:
-            ip_geo[details.ip_address] = clicks.locate(details.ip_address)
+            ip_geo[details.ip_address] = geo.locate(details.ip_address)
 
     new_clicks = [
         Click(
@@ -86,11 +86,11 @@ def flush_batch(batch: list[tuple[int, ClickDetails]]) -> None:
         ShortURL.objects.filter(pk=url_id).update(click_count=F("click_count") + count)
 
     for url_id, details in new_entries:
-        geo = ip_geo.get(details.ip_address or "", (None, None))
+        place = ip_geo.get(details.ip_address or "", (None, None))
         logger.debug(
             "Click on url_id=%s country=%s city=%s referrer=%s",
             url_id,
-            geo[0],
-            geo[1],
+            place[0],
+            place[1],
             details.referrer,
         )

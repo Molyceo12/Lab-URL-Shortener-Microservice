@@ -6,22 +6,25 @@ from shortener.services.clicks.flush import flush
 
 FLUSH_INTERVAL_SECONDS = 5
 
-_timer: threading.Timer | None = None
+# The running timer, kept in a dict so the functions can replace it without ``global``.
+_state: dict[str, threading.Timer | None] = {"timer": None}
 
 
 def _start_timer() -> None:
     """Start the periodic flush timer on first use."""
-    global _timer
-    if _timer is None:
-        _timer = threading.Timer(FLUSH_INTERVAL_SECONDS, _flush_on_timer)
-        _timer.daemon = True
-        _timer.start()
+    if _state["timer"] is None:
+        _arm()
+
+
+def _arm() -> None:
+    """Schedule the next flush."""
+    timer = threading.Timer(FLUSH_INTERVAL_SECONDS, _flush_on_timer)
+    timer.daemon = True
+    timer.start()
+    _state["timer"] = timer
 
 
 def _flush_on_timer() -> None:
     """Flush on a schedule, then re-arm the timer."""
-    global _timer
     flush()
-    _timer = threading.Timer(FLUSH_INTERVAL_SECONDS, _flush_on_timer)
-    _timer.daemon = True
-    _timer.start()
+    _arm()
