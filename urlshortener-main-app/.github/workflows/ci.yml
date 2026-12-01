@@ -1,0 +1,54 @@
+# Lint, type-check and test every push and every pull request into develop or main.
+name: CI
+
+on:
+  push:
+    branches: [develop, main]
+  pull_request:
+    branches: [develop, main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      # From the repo's Actions secrets, never written in this file.
+      SECRET_KEY: ${{ secrets.SECRET_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          pip install poetry==2.5.1
+          poetry install --no-root
+
+      - name: Ruff
+        run: poetry run ruff check .
+
+      - name: Black
+        run: poetry run black --check .
+
+      - name: Pylint
+        run: poetry run pylint accounts shortener url_shortener tests
+
+      - name: Mypy
+        run: poetry run mypy .
+
+      - name: Migrations match the models
+        run: poetry run python manage.py makemigrations --check --dry-run
+
+      - name: Tests
+        run: poetry run pytest --cov
+
+  docker:
+    # Only after every check and test has passed.
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the Docker image
+        run: docker build -t url-shortener .

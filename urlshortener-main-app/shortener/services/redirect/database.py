@@ -1,7 +1,7 @@
 """Find a short URL in the database when the cache doesn't have it."""
 
+import rest_framework.exceptions
 from django.db.models import Q
-from rest_framework.exceptions import NotFound
 
 from shortener.cache import set_missing
 from shortener.models import ShortURL
@@ -15,9 +15,9 @@ def from_database(value: str) -> ShortURL:
     ).first()
     if short_url is None:
         set_missing(value)
-        raise NotFound("Short code not found.")
+        raise rest_framework.exceptions.NotFound("Short code not found.")
     if not short_url.is_active:
-        raise NotFound("Short code not found.")
+        raise rest_framework.exceptions.NotFound("Short code not found.")
     if short_url.is_expired:
         raise Gone("This short URL has expired.")
     return short_url
