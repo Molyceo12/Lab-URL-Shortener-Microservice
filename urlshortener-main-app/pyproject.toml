@@ -69,7 +69,7 @@ py-version = "3.11"
 load-plugins = ["pylint_django"]
 django-settings-module = "url_shortener.settings.dev"
 # Works when run from the lab folder or from the repo root (pre-commit).
-init-hook = "import sys; sys.path[:0] = ['.', 'DJANGO/url-shortener-microservice']"
+init-hook = "import sys; sys.path[:0] = ['.', 'urlshortener-main-app']"
 ignore = ["migrations"]
 
 [tool.pylint."messages control"]
