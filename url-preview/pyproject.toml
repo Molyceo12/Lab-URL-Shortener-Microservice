@@ -1,0 +1,51 @@
+[project]
+name = "short-url-preview"
+version = "0.1.0"
+description = "URL Preview Microservice for URL Shortener"
+authors = [
+    {name = "Irimaso Maurice", email = "irimasomaurice@gmail.com"}
+]
+readme = "README.md"
+requires-python = ">=3.11,<4.0"
+dependencies = [
+    "django (>=5.2,<6.0)",
+    "djangorestframework (>=3.18,<4.0)",
+    "django-environ (>=0.11,<0.12)",
+    "requests (>=2.31,<3.0)",
+    "beautifulsoup4 (>=4.12,<5.0)",
+    "gunicorn (>=21.0,<22.0)",
+    "python-json-logger (>=3.0,<4.0)",
+    "dj-database-url (>=3.0,<4.0)",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest (>=7.0,<8.0)",
+    "pytest-django (>=4.5,<5.0)",
+    "black (>=23.0,<24.0)",
+    "ruff (>=0.1,<0.2)",
+    "mypy (>=1.0,<2.0)",
+]
+
+[tool.poetry]
+package-mode = false
+
+[tool.black]
+line-length = 88
+target-version = ["py311"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "SIM", "DJ"]
+
+[tool.mypy]
+strict = true
+exclude = ["migrations/"]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "short_url_preview.settings.dev"
+testpaths = ["tests"]
+addopts = "-ra"

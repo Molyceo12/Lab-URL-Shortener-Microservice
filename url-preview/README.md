@@ -1,0 +1,111 @@
+# URL Preview Microservice
+
+A Django-based microservice that fetches metadata (title, description, favicon) from URLs for the URL Shortener project.
+
+## Project Structure
+
+```
+url-preview/
+├── short_url_preview/          # Django project config
+│   ├── settings/
+│   │   ├── base.py            # Base settings
+│   │   ├── dev.py             # Development settings
+│   │   └── prod.py            # Production settings
+│   ├── __init__.py
+│   ├── asgi.py                # ASGI config
+│   ├── urls.py                # Root URL config
+│   └── wsgi.py                # WSGI config
+├── preview-app/               # Preview app
+│   ├── __init__.py
+│   ├── urls.py                # App URLs
+│   └── views.py               # Preview endpoint
+├── factory/                   # App factory
+│   ├── __init__.py
+│   └── factory.py             # create_app() function
+├── manage.py                  # Django management script
+├── requirements.txt           # Python dependencies
+├── pyproject.toml             # Project configuration
+├── docker-compose.yml         # Docker Compose for dev
+├── Dockerfile                 # Docker image
+├── .env                       # Environment variables
+└── .env.example               # Example environment file
+```
+
+## API Endpoint
+
+**POST** `/preview/`
+
+Request:
+```json
+{
+  "url": "https://example.com"
+}
+```
+
+Response:
+```json
+{
+  "title": "Example Domain",
+  "description": "This domain is for use in illustrative examples...",
+  "favicon": "https://example.com/favicon.ico"
+}
+```
+
+## Quick Start
+
+### Local Development
+
+```bash
+# Install dependencies
+pip install -r requirements.txt
+
+# Run development server
+python manage.py runserver 8001
+```
+
+### Docker
+
+```bash
+# Build and run
+docker compose up --build
+
+# Or detached
+docker compose up -d --build
+```
+
+Service runs at `http://localhost:8001/preview/`
+
+## Configuration
+
+Copy `.env.example` to `.env` and adjust:
+
+```bash
+cp .env.example .env
+```
+
+Key settings:
+- `SECRET_KEY` - Django secret key (generate for production)
+- `DEBUG` - Debug mode (True/False)
+- `ALLOWED_HOSTS` - Comma-separated hostnames
+- `DATABASE_URL` - Database URL (defaults to SQLite)
+- `DJANGO_ENV` - Environment (dev/prod)
+- `DJANGO_SETTINGS_MODULE` - Settings module to use
+
+## Tech Stack
+
+- **Framework**: Django 5.2+
+- **API**: Django REST Framework
+- **HTTP Client**: requests
+- **HTML Parsing**: BeautifulSoup4
+- **WSGI Server**: gunicorn
+- **Database**: SQLite (dev) / PostgreSQL (prod via DATABASE_URL)
+- **Logging**: python-json-logger
+
+## Deployment
+
+For production, set `DJANGO_ENV=prod` and configure:
+- `SECRET_KEY` - Strong random key
+- `DEBUG=False`
+- `ALLOWED_HOSTS` - Your domain(s)
+- `DATABASE_URL` - PostgreSQL connection string
+- `SECURE_SSL_REDIRECT=True` (if behind HTTPS proxy)
