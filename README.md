@@ -19,7 +19,8 @@ graph LR
 Run both apps behind the gateway (each app reads its own `.env`):
 
 ```bash
-docker compose --profile prod up --build -d
+cp .env.example .env              # COMPOSE_PROFILES=prod
+docker compose up --build -d
 ```
 
 | What | URL |

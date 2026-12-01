@@ -1,6 +1,6 @@
 # API gateway: Traefik on :80 sends /api/v1/preview/ to the preview service and
 # everything else to the main app. Each app keeps its own compose file.
-# Run: docker compose --profile prod up --build -d   (dashboard: localhost:8080)
+# Run: docker compose up --build -d   (.env sets the prod profile; dashboard :8080)
 include:
   - path: urlshortener-main-app/docker-compose.yml
     env_file: urlshortener-main-app/.env
