@@ -2,7 +2,10 @@
 Django settings for short_url_preview project - Production.
 """
 
-from .base import *
+import os
+
+from .base import *  # noqa: F403  # pylint: disable=wildcard-import,unused-wildcard-import
+from .base import BASE_DIR
 
 DEBUG = False
 
@@ -17,16 +20,7 @@ SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 
 # Use environment variables for allowed hosts
-ALLOWED_HOSTS = os.environ.get('ALLOWED_HOSTS', '').split(',')
-
-# Database from environment
-import dj_database_url
-DATABASES = {
-    'default': dj_database_url.parse(
-        os.environ.get('DATABASE_URL', 'sqlite:///db.sqlite3'),
-        conn_max_age=60,
-    )
-}
+ALLOWED_HOSTS = os.environ.get("ALLOWED_HOSTS", "").split(",")
 
 # Static files
-STATIC_ROOT = BASE_DIR / 'staticfiles'
+STATIC_ROOT = BASE_DIR / "staticfiles"

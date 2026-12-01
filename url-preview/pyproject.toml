@@ -24,7 +24,13 @@ dev = [
     "pytest-django (>=4.5,<5.0)",
     "black (>=23.0,<24.0)",
     "ruff (>=0.1,<0.2)",
-    "mypy (>=1.0,<2.0)",
+    "mypy (>=2.4.1,<3.0)",
+    "pylint (>=4.1.3,<5.0)",
+    "pylint-django (>=2.8,<3.0)",
+    "django-stubs (>=5.2,<5.3)",
+    "djangorestframework-stubs (>=3.16,<3.17)",
+    "types-requests (>=2.31,<3.0)",
+    "pre-commit-hooks (>=6.0,<7.0)",
 ]
 
 [tool.poetry]
@@ -43,7 +49,33 @@ select = ["E", "F", "W", "I", "N", "UP", "B", "SIM", "DJ"]
 
 [tool.mypy]
 strict = true
+mypy_path = "$MYPY_CONFIG_FILE_DIR"
+plugins = ["mypy_django_plugin.main", "mypy_drf_plugin.main"]
 exclude = ["migrations/"]
+
+[tool.django-stubs]
+django_settings_module = "short_url_preview.settings.dev"
+
+# django-environ ships no type hints.
+[[tool.mypy.overrides]]
+module = ["environ"]
+ignore_missing_imports = true
+
+[tool.pylint.main]
+py-version = "3.11"
+load-plugins = ["pylint_django"]
+django-settings-module = "short_url_preview.settings.dev"
+ignore = ["migrations", ".venv"]
+
+[tool.pylint."messages control"]
+# Ruff (rule "I") sorts imports.
+disable = ["wrong-import-order"]
+
+[tool.pylint.basic]
+no-docstring-rgx = "^(_|test_)"
+
+[tool.pylint.design]
+min-public-methods = 1
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "short_url_preview.settings.dev"
