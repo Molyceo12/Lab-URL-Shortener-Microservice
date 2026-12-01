@@ -1,46 +1,105 @@
-# Every hook runs with the project's .venv python: Windows Application Control
-# blocks the .exe files in pre-commit's own environments.
+# Each app has its own .venv and config; scripts/in-app.sh runs every tool
+# inside its app. The project's .venv python is used because Windows
+# Application Control blocks the .exe files in pre-commit's own environments.
 repos:
   - repo: local
     hooks:
-      - id: trailing-whitespace
-        name: trim trailing whitespace
-        entry: .venv\\Scripts\\python.exe -m pre_commit_hooks.trailing_whitespace_fixer
+      - id: main-trailing-whitespace
+        name: main trim trailing whitespace
+        entry: bash scripts/in-app.sh urlshortener-main-app -m pre_commit_hooks.trailing_whitespace_fixer --
         language: system
+        files: ^urlshortener-main-app/
         types: [text]
-      - id: end-of-file-fixer
-        name: fix end of files
-        entry: .venv\\Scripts\\python.exe -m pre_commit_hooks.end_of_file_fixer
+      - id: main-end-of-file-fixer
+        name: main fix end of files
+        entry: bash scripts/in-app.sh urlshortener-main-app -m pre_commit_hooks.end_of_file_fixer --
         language: system
+        files: ^urlshortener-main-app/
         types: [text]
-      - id: check-yaml
-        name: check yaml
-        entry: .venv\\Scripts\\python.exe -m pre_commit_hooks.check_yaml
+      - id: main-check-yaml
+        name: main check yaml
+        entry: bash scripts/in-app.sh urlshortener-main-app -m pre_commit_hooks.check_yaml --
         language: system
+        files: ^urlshortener-main-app/
         types: [yaml]
-      - id: check-added-large-files
-        name: check for added large files
-        entry: .venv\\Scripts\\python.exe -m pre_commit_hooks.check_added_large_files
+      - id: main-check-added-large-files
+        name: main check for added large files
+        entry: bash scripts/in-app.sh urlshortener-main-app -m pre_commit_hooks.check_added_large_files --
         language: system
-      - id: ruff
-        name: ruff
-        entry: .venv\\Scripts\\python.exe -m ruff check --fix
+        files: ^urlshortener-main-app/
+      - id: main-ruff
+        name: main ruff
+        entry: bash scripts/in-app.sh urlshortener-main-app -m ruff check --fix --
         language: system
+        files: ^urlshortener-main-app/
         types: [python]
-      - id: black
-        name: black
-        entry: .venv\\Scripts\\python.exe -m black
+      - id: main-black
+        name: main black
+        entry: bash scripts/in-app.sh urlshortener-main-app -m black --
         language: system
+        files: ^urlshortener-main-app/
         types: [python]
-      - id: pylint
-        name: pylint
-        entry: .venv\\Scripts\\python.exe -m pylint
+      - id: main-pylint
+        name: main pylint
+        entry: bash scripts/in-app.sh urlshortener-main-app -m pylint --
         language: system
+        files: ^urlshortener-main-app/
         types: [python]
         exclude: /migrations/
-      - id: mypy
-        name: mypy
-        entry: .venv\\Scripts\\python.exe -m mypy
+      - id: main-mypy
+        name: main mypy
+        entry: bash scripts/in-app.sh urlshortener-main-app -m mypy --
         language: system
+        files: ^urlshortener-main-app/
+        types: [python]
+        exclude: /migrations/
+      - id: preview-trailing-whitespace
+        name: preview trim trailing whitespace
+        entry: bash scripts/in-app.sh url-preview -m pre_commit_hooks.trailing_whitespace_fixer --
+        language: system
+        files: ^url-preview/
+        types: [text]
+      - id: preview-end-of-file-fixer
+        name: preview fix end of files
+        entry: bash scripts/in-app.sh url-preview -m pre_commit_hooks.end_of_file_fixer --
+        language: system
+        files: ^url-preview/
+        types: [text]
+      - id: preview-check-yaml
+        name: preview check yaml
+        entry: bash scripts/in-app.sh url-preview -m pre_commit_hooks.check_yaml --
+        language: system
+        files: ^url-preview/
+        types: [yaml]
+      - id: preview-check-added-large-files
+        name: preview check for added large files
+        entry: bash scripts/in-app.sh url-preview -m pre_commit_hooks.check_added_large_files --
+        language: system
+        files: ^url-preview/
+      - id: preview-ruff
+        name: preview ruff
+        entry: bash scripts/in-app.sh url-preview -m ruff check --fix --
+        language: system
+        files: ^url-preview/
+        types: [python]
+      - id: preview-black
+        name: preview black
+        entry: bash scripts/in-app.sh url-preview -m black --
+        language: system
+        files: ^url-preview/
+        types: [python]
+      - id: preview-pylint
+        name: preview pylint
+        entry: bash scripts/in-app.sh url-preview -m pylint --
+        language: system
+        files: ^url-preview/
+        types: [python]
+        exclude: /migrations/
+      - id: preview-mypy
+        name: preview mypy
+        # Application Control blocks this venv's mypy; the main app's copy runs.
+        entry: env PYTHON=../urlshortener-main-app/.venv/Scripts/python.exe bash scripts/in-app.sh url-preview -m mypy --python-executable @venv --
+        language: system
+        files: ^url-preview/
         types: [python]
         exclude: /migrations/

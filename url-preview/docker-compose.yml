@@ -1,0 +1,18 @@
+# short_url_preview - URL Preview Microservice
+# Development Docker Compose
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: python manage.py runserver 0.0.0.0:8001
+    volumes:
+      - .:/app
+    ports:
+      - "8001:8001"
+    env_file: .env
+    environment:
+      - DJANGO_SETTINGS_MODULE=short_url_preview.settings.dev
+      - DEBUG=1
+    restart: unless-stopped

@@ -1,0 +1,20 @@
+"""API errors the preview endpoint can return."""
+
+from rest_framework import status
+from rest_framework.exceptions import APIException
+
+
+class NotHTML(APIException):
+    """415: the URL answered, but not with an HTML page."""
+
+    status_code = status.HTTP_415_UNSUPPORTED_MEDIA_TYPE
+    default_detail = "The URL is not an HTML page."
+    default_code = "not_html"
+
+
+class FetchFailed(APIException):
+    """502: the URL couldn't be reached or answered with an error."""
+
+    status_code = status.HTTP_502_BAD_GATEWAY
+    default_detail = "The URL couldn't be fetched."
+    default_code = "fetch_failed"
