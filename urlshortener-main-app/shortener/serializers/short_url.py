@@ -46,6 +46,7 @@ class ShortURLSerializer(serializers.ModelSerializer[ShortURL]):
             "custom_alias",
             "title",
             "description",
+            "favicon",
             "expires_at",
             "is_active",
             "tags",
