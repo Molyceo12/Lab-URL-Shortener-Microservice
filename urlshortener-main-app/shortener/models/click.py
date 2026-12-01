@@ -19,6 +19,8 @@ class Click(models.Model):
     # Set by the redirect; a re-run task (worker crashed before the ack) is skipped.
     click_id = models.UUIDField(null=True, blank=True, editable=False)
 
+    objects = models.Manager()
+
     class Meta:
         """Newest clicks first; one ``click_id`` per URL."""
 
