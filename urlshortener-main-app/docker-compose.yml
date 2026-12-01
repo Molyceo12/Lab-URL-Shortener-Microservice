@@ -24,6 +24,12 @@ x-app: &app
   depends_on: *after-migrate
   ports:
     - "8000:8000"
+  # Behind the root gateway (Traefik) every path the preview doesn't take comes here.
+  labels:
+    - traefik.enable=true
+    - traefik.http.routers.main.rule=PathPrefix(`/`)
+    - traefik.http.routers.main.priority=1
+    - traefik.http.services.main.loadbalancer.server.port=8000
   healthcheck:
     test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen(u.Request('http://localhost:8000/health/', headers={'X-Forwarded-Proto': 'https'}), timeout=5)"]
     start_period: 30s

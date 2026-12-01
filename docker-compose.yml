@@ -1,0 +1,23 @@
+# API gateway: Traefik on :80 sends /api/v1/preview/ to the preview service and
+# everything else to the main app. Each app keeps its own compose file.
+# Run: docker compose --profile prod up --build -d   (dashboard: localhost:8080)
+include:
+  - path: urlshortener-main-app/docker-compose.yml
+    env_file: urlshortener-main-app/.env
+  - path: url-preview/docker-compose.yml
+
+services:
+  traefik:
+    image: traefik:v3.6
+    restart: unless-stopped
+    command:
+      - --providers.docker=true
+      # Only containers with traefik.enable=true get a route.
+      - --providers.docker.exposedbydefault=false
+      - --entrypoints.web.address=:80
+      - --api.insecure=true
+    ports:
+      - "80:80"
+      - "8080:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
