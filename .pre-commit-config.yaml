@@ -1,0 +1,105 @@
+# Each app has its own .venv and config; scripts/in-app.sh runs every tool
+# inside its app. The project's .venv python is used because Windows
+# Application Control blocks the .exe files in pre-commit's own environments.
+repos:
+  - repo: local
+    hooks:
+      - id: main-trailing-whitespace
+        name: main trim trailing whitespace
+        entry: bash scripts/in-app.sh urlshortener-main-app -m pre_commit_hooks.trailing_whitespace_fixer --
+        language: system
+        files: ^urlshortener-main-app/
+        types: [text]
+      - id: main-end-of-file-fixer
+        name: main fix end of files
+        entry: bash scripts/in-app.sh urlshortener-main-app -m pre_commit_hooks.end_of_file_fixer --
+        language: system
+        files: ^urlshortener-main-app/
+        types: [text]
+      - id: main-check-yaml
+        name: main check yaml
+        entry: bash scripts/in-app.sh urlshortener-main-app -m pre_commit_hooks.check_yaml --
+        language: system
+        files: ^urlshortener-main-app/
+        types: [yaml]
+      - id: main-check-added-large-files
+        name: main check for added large files
+        entry: bash scripts/in-app.sh urlshortener-main-app -m pre_commit_hooks.check_added_large_files --
+        language: system
+        files: ^urlshortener-main-app/
+      - id: main-ruff
+        name: main ruff
+        entry: bash scripts/in-app.sh urlshortener-main-app -m ruff check --fix --
+        language: system
+        files: ^urlshortener-main-app/
+        types: [python]
+      - id: main-black
+        name: main black
+        entry: bash scripts/in-app.sh urlshortener-main-app -m black --
+        language: system
+        files: ^urlshortener-main-app/
+        types: [python]
+      - id: main-pylint
+        name: main pylint
+        entry: bash scripts/in-app.sh urlshortener-main-app -m pylint --
+        language: system
+        files: ^urlshortener-main-app/
+        types: [python]
+        exclude: /migrations/
+      - id: main-mypy
+        name: main mypy
+        entry: bash scripts/in-app.sh urlshortener-main-app -m mypy --
+        language: system
+        files: ^urlshortener-main-app/
+        types: [python]
+        exclude: /migrations/
+      - id: preview-trailing-whitespace
+        name: preview trim trailing whitespace
+        entry: bash scripts/in-app.sh url-preview -m pre_commit_hooks.trailing_whitespace_fixer --
+        language: system
+        files: ^url-preview/
+        types: [text]
+      - id: preview-end-of-file-fixer
+        name: preview fix end of files
+        entry: bash scripts/in-app.sh url-preview -m pre_commit_hooks.end_of_file_fixer --
+        language: system
+        files: ^url-preview/
+        types: [text]
+      - id: preview-check-yaml
+        name: preview check yaml
+        entry: bash scripts/in-app.sh url-preview -m pre_commit_hooks.check_yaml --
+        language: system
+        files: ^url-preview/
+        types: [yaml]
+      - id: preview-check-added-large-files
+        name: preview check for added large files
+        entry: bash scripts/in-app.sh url-preview -m pre_commit_hooks.check_added_large_files --
+        language: system
+        files: ^url-preview/
+      - id: preview-ruff
+        name: preview ruff
+        entry: bash scripts/in-app.sh url-preview -m ruff check --fix --
+        language: system
+        files: ^url-preview/
+        types: [python]
+      - id: preview-black
+        name: preview black
+        entry: bash scripts/in-app.sh url-preview -m black --
+        language: system
+        files: ^url-preview/
+        types: [python]
+      - id: preview-pylint
+        name: preview pylint
+        entry: bash scripts/in-app.sh url-preview -m pylint --
+        language: system
+        files: ^url-preview/
+        types: [python]
+        exclude: /migrations/
+      - id: preview-mypy
+        name: preview mypy
+        # Application Control blocks this venv's mypy; the main app's copy runs.
+        entry: env PYTHON=../urlshortener-main-app/.venv/Scripts/python.exe bash scripts/in-app.sh url-preview -m mypy --python-executable @venv --
+        language: system
+        files: ^url-preview/
+        types: [python]
+        exclude: /migrations/
