@@ -2,7 +2,7 @@
 
 import logging
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import F
 
 from shortener.models import Click, ShortURL
@@ -33,6 +33,26 @@ def _new_entries(
     return new_entries
 
 
+def _insert(new_clicks: list[Click]) -> list[Click]:
+    """Save in bulk; on a clash, one by one so only the clashing click is skipped."""
+    try:
+        with transaction.atomic():
+            Click.objects.bulk_create(new_clicks)
+        return new_clicks
+    except IntegrityError:
+        saved: list[Click] = []
+        for click in new_clicks:
+            try:
+                with transaction.atomic():
+                    click.save()
+                saved.append(click)
+            except IntegrityError:
+                logger.warning(
+                    "Click skipped: click_id=%s already saved", click.click_id
+                )
+        return saved
+
+
 @transaction.atomic
 def flush_batch(batch: list[tuple[int, ClickDetails]]) -> None:
     """Persist one batch of clicks with a single bulk insert."""
@@ -58,11 +78,9 @@ def flush_batch(batch: list[tuple[int, ClickDetails]]) -> None:
         for url_id, details in new_entries
     ]
 
-    Click.objects.bulk_create(new_clicks, ignore_conflicts=True)
-
     counts: dict[int, int] = {}
-    for url_id, _ in new_entries:
-        counts[url_id] = counts.get(url_id, 0) + 1
+    for click in _insert(new_clicks):
+        counts[click.url_id] = counts.get(click.url_id, 0) + 1
 
     for url_id, count in counts.items():
         ShortURL.objects.filter(pk=url_id).update(click_count=F("click_count") + count)

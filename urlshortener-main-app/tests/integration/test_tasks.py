@@ -74,6 +74,8 @@ def test_racing_duplicate_click_is_logged_as_duplicate(
     track_click_task.delay(url.pk, "127.0.0.1", "pytest", None, "b" * 32)
     monkeypatch.undo()
     assert Click.objects.count() == 1
+    url.refresh_from_db()
+    assert url.click_count == 1
     assert "Click skipped" in caplog.text
     assert "no longer exists" not in caplog.text
 
