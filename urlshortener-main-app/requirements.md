@@ -44,7 +44,7 @@ Logs every visit to a short link for analytics.
 Field	Type	Notes
 url	ForeignKey (URL)	ON DELETE CASCADE
 clicked_at	DateTimeField	Auto Now Add
-ip_address	GenericIPAddressField	
+ip_address	GenericIPAddressField
 city	CharField	Nullable
 country	CharField	Nullable
 user_agent	TextField	Stores browser and OS info
