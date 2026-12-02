@@ -2,8 +2,8 @@
 
 from django.urls import path
 
-from . import views
+from preview_app.views.preview import preview
 
 urlpatterns = [
-    path("", views.preview, name="preview"),
+    path("", preview, name="preview"),
 ]

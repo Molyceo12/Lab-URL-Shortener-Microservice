@@ -20,6 +20,14 @@ class FetchFailed(APIException):
     default_code = "fetch_failed"
 
 
+class DomainUnavailable(APIException):
+    """503: the domain keeps failing, so it isn't fetched for a while."""
+
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    default_detail = "This domain keeps failing; try again later."
+    default_code = "domain_unavailable"
+
+
 class BlockedURL(APIException):
     """400: the host is, or resolves to, a local or private address (SSRF)."""
 

@@ -7,21 +7,24 @@ A Django-based microservice that fetches metadata (title, description, favicon) 
 ```
 url-preview/
 ├── short_url_preview/          # Django project config
-│   ├── settings/
-│   │   ├── base.py            # Base settings
-│   │   ├── dev.py             # Development settings
-│   │   └── prod.py            # Production settings
-│   ├── __init__.py
-│   ├── asgi.py                # ASGI config
+│   ├── settings/              # base, dev, prod (timeouts, retries, breaker)
+│   ├── network/
+│   │   └── circuit_breaker.py # Per-domain breaker, state in Redis
+│   ├── factory.py             # create_app(env)
 │   ├── urls.py                # Root URL config
-│   └── wsgi.py                # WSGI config
-├── preview-app/               # Preview app
-│   ├── __init__.py
-│   ├── urls.py                # App URLs
-│   └── views.py               # Preview endpoint
-├── factory/                   # App factory
-│   ├── __init__.py
-│   └── factory.py             # create_app() function
+│   ├── asgi.py
+│   └── wsgi.py
+├── preview_app/               # Preview app
+│   ├── exceptions/            # errors.py (API errors), transient.py
+│   ├── serializers/           # request.py, response.py, error.py
+│   ├── services/              # fetch.py (fetch + retries), parser.py
+│   ├── utils/constants.py     # Headers, limits, schemes
+│   ├── validations/url.py     # SSRF guard: public hosts only
+│   ├── views/preview.py       # POST /api/v1/preview/
+│   └── urls.py
+├── tests/
+│   ├── unit/                  # services, parsing, resilience
+│   └── integration/           # endpoint and docs
 ├── manage.py                  # Django management script
 ├── requirements.txt           # Python dependencies
 ├── pyproject.toml             # Project configuration
@@ -42,6 +45,12 @@ Swagger: `http://localhost/api/v1/preview/docs/` through the gateway (schema at
 **SSRF guard:** a URL whose host is, or resolves to, a local or private address
 (`localhost`, `10.x`, `127.0.0.1.nip.io`, Docker names, `169.254.169.254`) gets `400`.
 Redirects are followed one hop at a time, and every hop is checked the same way.
+
+**Resilience:** a fetch that fails with a connection error, timeout or 5xx is tried
+3 times in all, waiting 0.5 s then 1 s. Each target domain has its own circuit breaker,
+its count kept in the service's own Redis (`preview-redis`) so every worker shares it:
+after 3 failed fetches the domain gets `503` for 60 s without being requested.
+400, 415 and 4xx don't count. If Redis is down, pages are fetched without the breaker.
 
 **POST** `/api/v1/preview/`
 
@@ -98,6 +107,7 @@ Key settings:
 - `DEBUG` - Debug mode (True/False)
 - `ALLOWED_HOSTS` - Comma-separated hostnames
 - `DATABASE_URL` - Database URL (defaults to SQLite)
+- `REDIS_URL` - Redis for the per-domain circuit breaker (Docker sets `redis://preview-redis:6379/0`)
 - `DJANGO_ENV` - Environment (dev/prod)
 - `DJANGO_SETTINGS_MODULE` - Settings module to use
 

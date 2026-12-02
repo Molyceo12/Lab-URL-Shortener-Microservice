@@ -5,25 +5,33 @@ from urllib.parse import urljoin
 
 import requests
 from bs4 import BeautifulSoup
+from django.conf import settings
+from tenacity import (
+    retry,
+    retry_if_exception,
+    stop_after_attempt,
+    wait_exponential,
+)
 
+from preview_app.exceptions import FetchFailed, NotHTML, is_transient
 from preview_app.services.parser import (
     extract_description,
     extract_favicon,
     extract_title,
 )
-from preview_app.services.public_host import check_public_url
-from preview_app.utils.constants import (
-    HEADERS,
-    MAX_CONTENT_BYTES,
-    MAX_REDIRECTS,
-    REQUEST_TIMEOUT,
-    PreviewData,
-)
-from preview_app.utils.errors import FetchFailed, NotHTML
+from preview_app.utils.constants import HEADERS, MAX_CONTENT_BYTES, MAX_REDIRECTS
+from preview_app.validations.url import check_public_url
+from short_url_preview.network.circuit_breaker import call_for_domain
 
 logger = logging.getLogger(__name__)
 
 
+@retry(
+    retry=retry_if_exception(is_transient),
+    stop=stop_after_attempt(settings.FETCH_ATTEMPTS),
+    wait=wait_exponential(multiplier=settings.FETCH_BACKOFF),
+    reraise=True,
+)
 def _fetch_html(url: str) -> tuple[bytes, str | None, str]:
     """The page's bytes, its charset and final URL; every redirect hop is checked."""
     current = url
@@ -33,7 +41,7 @@ def _fetch_html(url: str) -> tuple[bytes, str | None, str]:
         with requests.get(
             current,
             headers=HEADERS,
-            timeout=REQUEST_TIMEOUT,
+            timeout=settings.FETCH_TIMEOUT,
             stream=True,
             allow_redirects=False,
         ) as response:
@@ -50,17 +58,17 @@ def _fetch_html(url: str) -> tuple[bytes, str | None, str]:
     raise FetchFailed()
 
 
-def fetch_preview(url: str) -> PreviewData:
-    """Private host → 400; not HTML → 415; network, HTTP error or loop → 502."""
+def fetch_preview(url: str) -> dict[str, str]:
+    """Private host → 400; not HTML → 415; failed fetch → 502; failing domain → 503."""
     try:
-        content, charset, final_url = _fetch_html(url)
+        content, charset, final_url = call_for_domain(url, _fetch_html, url)
     except requests.RequestException:
         logger.warning("Failed to fetch preview for %s", url, exc_info=True)
         raise FetchFailed() from None
 
     soup = BeautifulSoup(content, "html.parser", from_encoding=charset)
-    return PreviewData(
-        title=extract_title(soup),
-        description=extract_description(soup),
-        favicon=extract_favicon(soup, final_url),
-    )
+    return {
+        "title": extract_title(soup),
+        "description": extract_description(soup),
+        "favicon": extract_favicon(soup, final_url),
+    }

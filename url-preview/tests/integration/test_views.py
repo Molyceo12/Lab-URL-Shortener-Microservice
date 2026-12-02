@@ -1,9 +1,11 @@
 """Tests for ``POST /api/v1/preview/``."""
 
+from unittest.mock import MagicMock
+
 import pytest
 from rest_framework.test import APIClient
 
-from preview_app.utils.errors import BlockedURL, FetchFailed, NotHTML
+from preview_app.exceptions import BlockedURL, FetchFailed, NotHTML
 
 PREVIEW = {"title": "T", "description": "D", "favicon": "https://a.io/favicon.ico"}
 
@@ -18,10 +20,24 @@ def test_preview_returns_the_data(
     client: APIClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A valid URL → 200 with title, description and favicon."""
-    monkeypatch.setattr("preview_app.views.fetch_preview", lambda url: PREVIEW)
+    monkeypatch.setattr("preview_app.views.preview.fetch_preview", lambda url: PREVIEW)
     response = client.post("/api/v1/preview/", {"url": "https://a.io/"}, format="json")
     assert response.status_code == 200
     assert response.json() == PREVIEW
+
+
+def test_private_host_is_400_before_fetching(
+    client: APIClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The serializer refuses a private host; the service is never called."""
+    fetch = MagicMock()
+    monkeypatch.setattr("preview_app.views.preview.fetch_preview", fetch)
+    monkeypatch.setattr("preview_app.validations.url.resolve", lambda host: [host])
+    response = client.post(
+        "/api/v1/preview/", {"url": "http://127.0.0.1/"}, format="json"
+    )
+    assert response.status_code == 400
+    fetch.assert_not_called()
 
 
 @pytest.mark.parametrize("url", ["not a url", "ftp://a.io/file", ""])
@@ -44,6 +60,6 @@ def test_fetch_errors_have_their_codes(
         """The service fails with ``error``."""
         raise error()
 
-    monkeypatch.setattr("preview_app.views.fetch_preview", fail)
+    monkeypatch.setattr("preview_app.views.preview.fetch_preview", fail)
     response = client.post("/api/v1/preview/", {"url": "https://a.io/"}, format="json")
     assert response.status_code == code

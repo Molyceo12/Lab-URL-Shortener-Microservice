@@ -22,6 +22,7 @@ def test_schema_documents_preview_and_its_codes(client: APIClient) -> None:
         "400",
         "415",
         "502",
+        "503",
     }
 
 

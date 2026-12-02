@@ -20,6 +20,9 @@ from preview_app.services import fetch_preview
         400: OpenApiResponse(description="Bad URL, or a local or private address."),
         415: ErrorSerializer,
         502: ErrorSerializer,
+        503: OpenApiResponse(
+            ErrorSerializer, description="The domain keeps failing; try later."
+        ),
     },
 )
 @api_view(["POST"])
