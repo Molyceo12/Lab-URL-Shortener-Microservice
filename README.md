@@ -29,6 +29,9 @@ docker compose up --build -d
 | Preview through the gateway | `POST` http://localhost/api/v1/preview/ |
 | Traefik dashboard | http://localhost:8080 |
 
+The gateway rate-limits every route: 100 requests a minute per IP, up to 20 at
+once (`429` over that). The apps keep their own stricter limits (login, register).
+
 Routes are Docker labels on each app's service, so adding a service means adding
 labels, not editing the gateway. Run one profile at a time (`prod` or `dev`):
 `web` and `web-dev` share the main route.
