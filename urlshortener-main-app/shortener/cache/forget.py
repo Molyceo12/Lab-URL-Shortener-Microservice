@@ -4,7 +4,7 @@ from django.core.cache import cache
 from django.db import transaction
 
 from shortener.cache.keys import cache_key
-from shortener.utils.circuit_breaker import call_cache
+from url_shortener.network.circuit_breaker import call_cache
 
 
 def forget(*values: str | None) -> None:

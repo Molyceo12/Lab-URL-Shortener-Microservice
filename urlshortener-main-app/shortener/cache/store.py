@@ -6,7 +6,7 @@ from django.core.cache import cache
 
 from shortener.cache.keys import MISSING, MISSING_TTL, CachedURL, cache_key, ttl_for
 from shortener.models import ShortURL
-from shortener.utils.circuit_breaker import call_cache
+from url_shortener.network.circuit_breaker import call_cache
 
 
 def get_cached(value: str) -> CachedURL | Literal["missing"] | None:
