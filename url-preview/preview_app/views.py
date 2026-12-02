@@ -17,7 +17,7 @@ from preview_app.services import fetch_preview
     request=PreviewRequestSerializer,
     responses={
         200: PreviewResponseSerializer,
-        400: OpenApiResponse(description='Bad URL, e.g. {"url": ["..."]}.'),
+        400: OpenApiResponse(description="Bad URL, or a local or private address."),
         415: ErrorSerializer,
         502: ErrorSerializer,
     },

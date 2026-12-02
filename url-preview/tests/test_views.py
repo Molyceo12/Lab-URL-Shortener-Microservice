@@ -3,7 +3,7 @@
 import pytest
 from rest_framework.test import APIClient
 
-from preview_app.utils.errors import FetchFailed, NotHTML
+from preview_app.utils.errors import BlockedURL, FetchFailed, NotHTML
 
 PREVIEW = {"title": "T", "description": "D", "favicon": "https://a.io/favicon.ico"}
 
@@ -32,7 +32,9 @@ def test_bad_url_is_400(client: APIClient, url: str) -> None:
     assert "url" in response.json()
 
 
-@pytest.mark.parametrize(("error", "code"), [(NotHTML, 415), (FetchFailed, 502)])
+@pytest.mark.parametrize(
+    ("error", "code"), [(BlockedURL, 400), (NotHTML, 415), (FetchFailed, 502)]
+)
 def test_fetch_errors_have_their_codes(
     client: APIClient, monkeypatch: pytest.MonkeyPatch, error: type, code: int
 ) -> None:
