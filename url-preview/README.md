@@ -33,6 +33,9 @@ url-preview/
 
 ## API Endpoint
 
+**Internal only:** the gateway publishes just the docs; other services call the API
+inside Docker at `http://preview:8001/api/v1/preview/`.
+
 Swagger: `http://localhost/api/v1/preview/docs/` through the gateway (schema at
 `/api/v1/preview/schema/`).
 

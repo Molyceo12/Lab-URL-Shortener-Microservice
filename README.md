@@ -13,7 +13,8 @@ is published; the services, Postgres and Grafana are reachable only inside Docke
 ```mermaid
 graph LR
     Client((Client)) --> Traefik(Traefik :80)
-    Traefik -->|/api/v1/preview/| Preview(url-preview :8001)
+    Traefik -->|/api/v1/preview/docs/ only| Preview(url-preview :8001)
+    Main -->|http://preview:8001/api/v1/preview/| Preview
     Traefik -->|/grafana/| Grafana(Grafana :3000)
     Traefik -->|everything else| Main(main app :8000)
 ```
@@ -28,7 +29,7 @@ docker compose up --build -d
 | What | URL |
 |---|---|
 | Main app (API, Swagger, admin, health) | http://localhost/api/v1/urls/ , http://localhost/api/docs/ , http://localhost/admin/ |
-| Preview | `POST` http://localhost/api/v1/preview/ , Swagger http://localhost/api/v1/preview/docs/ |
+| Preview Swagger (the API itself is internal only) | http://localhost/api/v1/preview/docs/ |
 | Grafana (its own login) | http://localhost/grafana/ |
 | Traefik dashboard (login from `TRAEFIK_DASHBOARD_USERS`) | http://traefik.localhost/dashboard/ |
 | Postgres | not published: `docker compose exec db psql -U <user> <db>` |
