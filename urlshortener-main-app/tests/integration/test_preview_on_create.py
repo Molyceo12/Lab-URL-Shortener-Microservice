@@ -1,9 +1,10 @@
 """A new short URL gets its title, description and favicon from the preview service."""
 
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import ANY, MagicMock
 
 import httpx
+import jwt
 import pybreaker
 import pytest
 from django.test import Client
@@ -77,8 +78,10 @@ def test_preview_down_still_creates(auth_client: Client) -> None:
     assert url.title is None
 
 
-def test_fetch_preview_calls_the_service(monkeypatch: pytest.MonkeyPatch) -> None:
-    """POSTs the URL to the preview service and returns its JSON."""
+def test_fetch_preview_calls_the_service(
+    monkeypatch: pytest.MonkeyPatch, service_keys: tuple[str, str]
+) -> None:
+    """POSTs the URL with a service token for the preview and returns its JSON."""
     response = MagicMock()
     response.json.return_value = PREVIEW
     post = MagicMock(return_value=response)
@@ -87,8 +90,25 @@ def test_fetch_preview_calls_the_service(monkeypatch: pytest.MonkeyPatch) -> Non
     post.assert_called_once_with(
         "http://preview:8001/api/v1/preview/",
         json={"url": "https://example.com/"},
+        headers=ANY,
         timeout=5,
     )
+    scheme, token = post.call_args.kwargs["headers"]["Authorization"].split()
+    claims = jwt.decode(
+        token, service_keys[1], algorithms=["RS256"], audience="preview"
+    )
+    assert (scheme, claims["iss"]) == ("Bearer", "main-app")
+
+
+def test_missing_key_skips_the_preview(
+    monkeypatch: pytest.MonkeyPatch, settings: Any
+) -> None:
+    """No private key configured → ``None``, no call, no crash."""
+    settings.SERVICE_JWT_PRIVATE_KEY = ""
+    post = MagicMock()
+    monkeypatch.setattr(httpx, "post", post)
+    assert fetch_preview("https://example.com/") is None
+    post.assert_not_called()
 
 
 def test_fetch_preview_failure_is_none(monkeypatch: pytest.MonkeyPatch) -> None:

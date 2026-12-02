@@ -7,6 +7,8 @@ from types import ModuleType
 from typing import Any
 
 import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
 from django.core.cache import cache, caches
 from django.test import Client
 from rest_framework_simplejwt.tokens import AccessToken
@@ -101,6 +103,27 @@ def _no_preview_service(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         "shortener.services.short_codes.create.fetch_preview", lambda url: None
     )
+
+
+@pytest.fixture(name="service_keys", scope="session")
+def fixture_service_keys() -> tuple[str, str]:
+    """A test RSA key pair for service JWTs: (private, public) PEM."""
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    private = key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    )
+    public = key.public_key().public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+    return private.decode(), public.decode()
+
+
+@pytest.fixture(autouse=True)
+def _service_key(settings: Any, service_keys: tuple[str, str]) -> None:
+    """Service JWTs are signed with the test private key."""
+    settings.SERVICE_JWT_PRIVATE_KEY = service_keys[0]
 
 
 @pytest.fixture(name="me")
