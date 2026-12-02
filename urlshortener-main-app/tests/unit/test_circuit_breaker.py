@@ -1,6 +1,5 @@
 """Unit tests for the fail-open circuit breaker."""
 
-import importlib
 from unittest.mock import MagicMock
 
 import pytest
@@ -19,8 +18,9 @@ from shortener.cache import (
 from shortener.cache.forget import forget
 from shortener.models import ShortURL
 from shortener.services.clicks import ClickDetails
-from shortener.services.clicks.add_click import add_click
+from shortener.services.clicks.enqueue_click import enqueue_click
 from shortener.signals import _forget_again
+from shortener.tasks import flush_clicks_task
 
 
 def test_breaker_opens_and_closes() -> None:
@@ -85,20 +85,18 @@ def test_cache_helpers_trip_breaker_and_skip_when_open(
     fake_cache.delete_many.assert_called_once()
 
 
-def test_add_click_flushes_at_batch_size(
+def test_enqueue_click_flushes_at_batch_size(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The 20th click in Redis asks Celery to save the batch, once."""
     flush_task = MagicMock()
-    # The package exports functions named like its modules, so get the module.
-    add_click_module = importlib.import_module("shortener.services.clicks.add_click")
-    monkeypatch.setattr(add_click_module.flush_clicks_task, "apply_async", flush_task)
+    monkeypatch.setattr(flush_clicks_task, "apply_async", flush_task)
     details = ClickDetails(
         ip_address="127.0.0.1", user_agent="", referrer=None, click_id="c1"
     )
 
     for _ in range(20):
-        add_click(1, details)
+        enqueue_click(1, details)
 
     flush_task.assert_called_once_with(retry=False)
 

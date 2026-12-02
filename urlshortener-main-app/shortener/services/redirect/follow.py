@@ -5,7 +5,7 @@ from rest_framework.request import Request
 
 from shortener.cache import MISSING, CachedURL, get_cached, set_cached
 from shortener.services.clicks import ClickDetails
-from shortener.services.clicks.add_click import add_click
+from shortener.services.clicks.enqueue_click import enqueue_click
 from shortener.services.redirect.database import from_database
 
 
@@ -19,5 +19,5 @@ def shorturl_redirect(value: str, request: Request) -> str:
         short_url = from_database(value)
         set_cached(value, short_url)
         url = {"id": short_url.pk, "original_url": str(short_url.original_url)}
-    add_click(url["id"], ClickDetails.from_request(request))
+    enqueue_click(url["id"], ClickDetails.from_request(request))
     return url["original_url"]

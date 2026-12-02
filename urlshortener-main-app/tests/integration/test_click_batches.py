@@ -8,8 +8,8 @@ from redis.exceptions import RedisError
 
 from shortener.models import ShortURL
 from shortener.services.clicks import ClickDetails
-from shortener.services.clicks.add_click import add_click
 from shortener.services.clicks.buffer import KEY, drain
+from shortener.services.clicks.enqueue_click import enqueue_click
 from shortener.tasks import flush_clicks_task
 from tests.conftest import FakeRedis
 from tests.helpers import make_url
@@ -17,7 +17,7 @@ from tests.helpers import make_url
 
 def _click(url: ShortURL, n: int) -> None:
     """Click ``url`` once with a unique ``click_id``."""
-    add_click(url.pk, ClickDetails("127.0.0.1", "pytest", None, f"{n:032}"))
+    enqueue_click(url.pk, ClickDetails("127.0.0.1", "pytest", None, f"{n:032}"))
 
 
 @pytest.mark.django_db

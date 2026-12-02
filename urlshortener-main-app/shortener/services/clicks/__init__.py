@@ -1,6 +1,6 @@
 """Record a visit to a short URL.
 
-``add_click`` calls a Celery task, so it's imported from its own module: importing
+``enqueue_click`` calls a Celery task, so it's imported from its own module: importing
 it here would loop back through ``shortener.tasks``.
 """
 

@@ -1,4 +1,4 @@
-"""Buffer a click in Redis; every 20th click asks Celery to save the batch."""
+"""Queue a click in Redis; every 20th click asks Celery to save the batch."""
 
 import logging
 
@@ -13,7 +13,7 @@ from shortener.tasks import flush_clicks_task
 logger = logging.getLogger(__name__)
 
 
-def add_click(url_id: int, details: ClickDetails) -> None:
+def enqueue_click(url_id: int, details: ClickDetails) -> None:
     """Push the click; a full batch → flush task now (Beat also flushes every 5 s)."""
     try:
         waiting = push(url_id, details)
