@@ -73,6 +73,28 @@ DATABASES = {
     )
 }
 
+# Callers prove themselves with an RS256 JWT: aud = this service, iss = the main app.
+# Public key only (one-line PEM, \n for newlines): it checks tokens, can't make them.
+SERVICE_NAME = "preview"
+TRUSTED_ISSUER = "main-app"
+SERVICE_JWT_PUBLIC_KEY = os.environ.get("SERVICE_JWT_PUBLIC_KEY", "").replace(
+    "\\n", "\n"
+)
+
+# Per-domain circuit breaker counts, shared by every worker.
+REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
+REDIS_TIMEOUT = 1  # seconds
+REDIS_COOLDOWN = 30  # seconds Redis is skipped after it fails
+
+# Fetching a page: timeout per attempt, attempts (first included), backoff base.
+FETCH_TIMEOUT = 10  # seconds
+FETCH_ATTEMPTS = 3
+FETCH_BACKOFF = 0.5  # seconds; doubles: 0.5 s, 1 s
+
+# A domain's circuit opens after this many failed fetches, for this long.
+BREAKER_FAIL_MAX = 3
+BREAKER_COOLDOWN = 60  # seconds
+
 # Password validation
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": f"django.contrib.auth.password_validation.{name}"}

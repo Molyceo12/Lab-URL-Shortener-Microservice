@@ -11,7 +11,7 @@ from django.test.utils import CaptureQueriesContext
 
 from shortener.cache import MISSING, get_cached
 from shortener.models import ShortURL
-from shortener.services.clicks.flush import flush
+from shortener.services.clicks.buffer import drain
 from tests.helpers import make_url
 from url_shortener import celery_app
 from url_shortener.settings import base
@@ -36,13 +36,13 @@ def test_first_visit_fills_the_cache_second_skips_the_database(
     """Miss → one URL lookup, then cached; hit → no lookup, click still saved."""
     url = make_url(custom_alias="docs")
     assert len(_url_queries(client, path)) == 1
-    flush()
+    drain()
     assert get_cached(path.strip("/")) == {
         "id": url.pk,
         "original_url": url.original_url,
     }
     assert not _url_queries(client, path)
-    flush()
+    drain()
     url.refresh_from_db()
     assert url.click_count == 2
 
@@ -66,7 +66,7 @@ def test_redis_down_still_redirects(
     make_url()
     first_start = time.monotonic()
     assert client.get("/abc1234/").status_code == 302
-    flush()
+    drain()
     assert time.monotonic() - first_start < 2.5
     url = ShortURL.objects.get(short_code="abc1234")
     assert url.click_count == 1

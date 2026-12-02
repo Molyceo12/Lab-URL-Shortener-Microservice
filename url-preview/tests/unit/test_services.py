@@ -7,13 +7,13 @@ import pytest
 import requests
 from bs4 import BeautifulSoup
 
+from preview_app.exceptions import BlockedURL, FetchFailed, NotHTML
 from preview_app.services import fetch_preview
 from preview_app.services.parser import (
     extract_description,
     extract_favicon,
     extract_title,
 )
-from preview_app.utils.errors import BlockedURL, FetchFailed, NotHTML
 
 PAGE = b"""<html><head><meta charset="utf-8">
 <title> Plain title </title>
@@ -31,7 +31,7 @@ DNS = {"a.io": "93.184.216.34", "internal.example": "10.0.0.5", "web": "172.20.0
 def _fake_dns(monkeypatch: pytest.MonkeyPatch) -> None:
     """``resolve`` answers from ``DNS``; IP literals resolve to themselves."""
     monkeypatch.setattr(
-        "preview_app.services.public_host.resolve",
+        "preview_app.validations.url.resolve",
         lambda host: [DNS.get(host, host)],
     )
 

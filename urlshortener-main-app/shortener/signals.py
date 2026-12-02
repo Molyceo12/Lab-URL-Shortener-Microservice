@@ -15,7 +15,7 @@ from kombu.exceptions import OperationalError
 from shortener.cache import forget_url
 from shortener.models import ShortURL
 from shortener.tasks import forget_again_task
-from shortener.utils.circuit_breaker import is_open, trip
+from url_shortener.network.circuit_breaker import is_open, trip
 
 logger = logging.getLogger(__name__)
 

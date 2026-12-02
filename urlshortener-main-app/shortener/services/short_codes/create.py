@@ -5,12 +5,16 @@ from typing import Any
 
 from django.db import IntegrityError, transaction
 
+from shortener.clients.preview import fetch_preview
 from shortener.models import ShortURL
 from shortener.services.short_codes.codes import code_for
 from shortener.services.short_codes.tags import set_tags
 from shortener.utils.messages import ALIAS_TAKEN
 from shortener.validations.tier import check_active_limit
 from url_shortener.exceptions import Conflict
+
+# Preview fields and their column lengths on ShortURL.
+PREVIEW_FIELDS = {"title": 200, "description": 500, "favicon": 2048}
 
 
 @transaction.atomic
@@ -42,7 +46,23 @@ def create_short_url(
     url.save(update_fields=["short_code"])
     if tags:
         set_tags(url, tags)
+    _add_preview(url)
     return url
+
+
+def _add_preview(url: ShortURL) -> None:
+    """Fill the empty title, description and favicon from the preview service."""
+    preview = fetch_preview(url.original_url)
+    if preview is None:
+        return
+    filled = []
+    for field, limit in PREVIEW_FIELDS.items():
+        value = preview.get(field)
+        if value and not getattr(url, field):
+            setattr(url, field, value[:limit])
+            filled.append(field)
+    if filled:
+        url.save(update_fields=filled)
 
 
 def _owners_row(owner: Any, original_url: str) -> ShortURL | None:

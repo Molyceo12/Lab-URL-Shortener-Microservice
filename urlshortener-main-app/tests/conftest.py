@@ -7,15 +7,16 @@ from types import ModuleType
 from typing import Any
 
 import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
 from django.core.cache import cache, caches
 from django.test import Client
 from rest_framework_simplejwt.tokens import AccessToken
 
 from accounts.models import User
-from shortener.services.clicks.flush import _buffer, _lock
-from shortener.utils.circuit_breaker import reset
 from tests.helpers import get_me
 from url_shortener import celery_app
+from url_shortener.network.circuit_breaker import reset
 from url_shortener.settings import base
 
 
@@ -53,16 +54,26 @@ def _clear_cache(settings: Any) -> None:
     cache.clear()
     caches["throttle"].clear()
     reset()
-    with _lock:
-        _buffer.clear()
 
 
 class FakeRedis:
-    """The revoked-token store without a Redis server: ``SET ... EX`` and ``EXISTS``."""
+    """Redis without a server: ``SET``/``EXISTS`` for tokens, lists for clicks."""
 
     def __init__(self) -> None:
         """No keys yet."""
         self.keys: dict[str, int] = {}
+        self.lists: dict[str, list[bytes]] = {}
+
+    def rpush(self, key: str, value: str) -> int:
+        """Append to the list; its new length."""
+        self.lists.setdefault(key, []).append(value.encode())
+        return len(self.lists[key])
+
+    def lpop(self, key: str, count: int) -> list[bytes] | None:
+        """Take up to ``count`` from the front; ``None`` when empty, like Redis."""
+        items = self.lists.get(key, [])
+        popped, self.lists[key] = items[:count], items[count:]
+        return popped or None
 
     def set(self, key: str, _value: int, ex: int) -> None:
         """Keep the key and its TTL."""
@@ -80,7 +91,39 @@ def fixture_redis(monkeypatch: pytest.MonkeyPatch) -> FakeRedis:
     monkeypatch.setattr(
         "accounts.services.tokens.get_redis_connection", lambda alias: fake
     )
+    monkeypatch.setattr(
+        "shortener.services.clicks.buffer.get_redis_connection", lambda alias: fake
+    )
     return fake
+
+
+@pytest.fixture(autouse=True)
+def _no_preview_service(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No preview service in tests: creating a URL gets no preview."""
+    monkeypatch.setattr(
+        "shortener.services.short_codes.create.fetch_preview", lambda url: None
+    )
+
+
+@pytest.fixture(name="service_keys", scope="session")
+def fixture_service_keys() -> tuple[str, str]:
+    """A test RSA key pair for service JWTs: (private, public) PEM."""
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    private = key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    )
+    public = key.public_key().public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+    return private.decode(), public.decode()
+
+
+@pytest.fixture(autouse=True)
+def _service_key(settings: Any, service_keys: tuple[str, str]) -> None:
+    """Service JWTs are signed with the test private key."""
+    settings.SERVICE_JWT_PRIVATE_KEY = service_keys[0]
 
 
 @pytest.fixture(name="me")

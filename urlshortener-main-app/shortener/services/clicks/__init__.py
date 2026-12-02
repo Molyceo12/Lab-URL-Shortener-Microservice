@@ -1,16 +1,16 @@
-"""Record a visit to a short URL."""
+"""Record a visit to a short URL.
+
+``enqueue_click`` calls a Celery task, so it's imported from its own module: importing
+it here would loop back through ``shortener.tasks``.
+"""
 
 from shortener.services.geo import locate
 
-from .add_click import add_click
 from .click_details import ClickDetails
-from .flush import flush
 from .flush_batch import flush_batch
 
 __all__ = [
     "ClickDetails",
-    "add_click",
     "flush_batch",
-    "flush",
     "locate",
 ]

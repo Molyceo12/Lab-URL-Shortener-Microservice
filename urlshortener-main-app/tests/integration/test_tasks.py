@@ -20,7 +20,7 @@ def test_redirect_queues_the_click(
     """The redirect hands the click to the buffer, then 302."""
     url = make_url()
     send = MagicMock()
-    monkeypatch.setattr("shortener.services.redirect.click_queue.add_click", send)
+    monkeypatch.setattr("shortener.services.redirect.follow.enqueue_click", send)
     response = client.get("/abc1234/", HTTP_USER_AGENT="pytest")
     assert response.status_code == 302
     send.assert_called_once()

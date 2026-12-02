@@ -2,7 +2,7 @@
 
 import pybreaker
 
-from ..utils.circuit_breaker import (
+from url_shortener.network.circuit_breaker import (
     breaker,
     build_breaker,
     call_cache,
@@ -10,6 +10,7 @@ from ..utils.circuit_breaker import (
     reset,
     trip,
 )
+
 from .forget import forget_url
 from .keys import MAX_TTL, MISSING, CachedURL, ttl_for
 from .store import get_cached, set_cached, set_missing

@@ -47,3 +47,22 @@ docker run --rm httpd:2.4-alpine htpasswd -nbB admin <password>
 Routes are Docker labels on each app's service, so adding a service means adding
 labels, not editing the gateway. Run one profile at a time (`prod` or `dev`):
 `web` and `web-dev` share the main route.
+
+## Service-to-service auth
+
+The main app calls the preview API with `Authorization: Bearer <JWT>`. The token is
+signed **RS256** with the main app's private key, names `iss=main-app` and
+`aud=preview`, and expires after 60 s; a new one is signed for every call (no refresh
+token). The preview holds only the public key: it can check tokens, not make them.
+Without a valid token the preview answers `401`; its Swagger docs stay public.
+
+Make a key pair once and put each line in its app's `.env`:
+
+```bash
+urlshortener-main-app/.venv/Scripts/python scripts/make_service_keys.py
+```
+
+- `urlshortener-main-app/.env` → `SERVICE_JWT_PRIVATE_KEY=...`
+- `url-preview/.env` → `SERVICE_JWT_PUBLIC_KEY=...`
+
+Keys are one-line PEM (`\n` for newlines) and never committed.

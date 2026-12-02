@@ -20,8 +20,10 @@ def test_schema_documents_preview_and_its_codes(client: APIClient) -> None:
     assert set(paths["/api/v1/preview/"]["post"]["responses"]) == {
         "200",
         "400",
+        "401",
         "415",
         "502",
+        "503",
     }
 
 
