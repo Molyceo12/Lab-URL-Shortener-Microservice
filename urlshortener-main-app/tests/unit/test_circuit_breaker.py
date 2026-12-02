@@ -19,8 +19,7 @@ from shortener.cache import (
 from shortener.cache.forget import forget
 from shortener.models import ShortURL
 from shortener.services.clicks import ClickDetails
-from shortener.services.clicks.flush import _buffer, _lock
-from shortener.services.redirect.click_queue import queue_click
+from shortener.services.clicks.add_click import add_click
 from shortener.signals import _forget_again
 
 
@@ -86,40 +85,22 @@ def test_cache_helpers_trip_breaker_and_skip_when_open(
     fake_cache.delete_many.assert_called_once()
 
 
-@pytest.mark.django_db
-def test_queue_click_buffers_instead_of_celery(
+def test_add_click_flushes_at_batch_size(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """queue_click adds to the buffer; it never calls Celery directly."""
-    buffered = MagicMock()
-    monkeypatch.setattr("shortener.services.redirect.click_queue.add_click", buffered)
-    details = ClickDetails(
-        ip_address="127.0.0.1", user_agent="", referrer=None, click_id="c1"
-    )
-
-    queue_click(1, details)
-    buffered.assert_called_once_with(1, details)
-
-
-def test_queue_click_flushes_at_batch_size(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """When the buffer hits 20 clicks, flush_batch is called once."""
-    flushed = MagicMock()
+    """The 20th click in Redis asks Celery to save the batch, once."""
+    flush_task = MagicMock()
     # The package exports functions named like its modules, so get the module.
     add_click_module = importlib.import_module("shortener.services.clicks.add_click")
-    monkeypatch.setattr(add_click_module, "flush_batch", flushed)
+    monkeypatch.setattr(add_click_module.flush_clicks_task, "apply_async", flush_task)
     details = ClickDetails(
         ip_address="127.0.0.1", user_agent="", referrer=None, click_id="c1"
     )
 
-    with _lock:
-        _buffer.clear()
-
     for _ in range(20):
-        queue_click(1, details)
+        add_click(1, details)
 
-    flushed.assert_called_once()
+    flush_task.assert_called_once_with(retry=False)
 
 
 def test_forget_again_skips_when_open(

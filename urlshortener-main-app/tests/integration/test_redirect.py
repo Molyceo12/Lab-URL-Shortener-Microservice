@@ -8,7 +8,7 @@ from django.test import Client
 from django.utils import timezone
 
 from shortener.models import Click, ShortURL
-from shortener.services.clicks.flush import flush
+from shortener.services.clicks.buffer import drain
 from shortener.services.geo import locate
 from tests.helpers import expire, owner
 
@@ -29,7 +29,7 @@ def test_code_or_alias_redirects_and_records_a_click(client: Client, path: str) 
     """Code or alias → 302; one ``Click`` is saved and ``click_count`` goes up."""
     url = _url(custom_alias="docs")
     response = client.get(path, HTTP_USER_AGENT="pytest", HTTP_REFERER="https://a.io/")
-    flush()
+    drain()
     assert response.status_code == 302
     assert response["Location"] == "https://example.com/long"
     click = Click.objects.get(url=url)
@@ -75,7 +75,7 @@ def test_click_saves_country_and_city_from_the_ip(
         "shortener.services.geo.locate", lambda ip: ("Rwanda", "Kigali")
     )
     client.get("/abc1234/")
-    flush()
+    drain()
     assert (Click.objects.get().country, Click.objects.get().city) == (
         "Rwanda",
         "Kigali",
@@ -99,7 +99,7 @@ def test_click_is_logged_with_its_place(
     )
     with caplog.at_level("DEBUG", logger="shortener.services.clicks.flush_batch"):
         client.get("/abc1234/")
-        flush()
+        drain()
     assert f"Click on url_id={url.pk}" in caplog.text
     assert "country=Rwanda city=Kigali" in caplog.text
     assert "127.0.0.1" not in caplog.text

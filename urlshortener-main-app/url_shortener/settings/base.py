@@ -231,6 +231,11 @@ CELERY_TIMEZONE = TIME_ZONE
 # Celery replaces the root logger's handlers by default; keep ours (JSON + app.log).
 CELERY_WORKER_HIJACK_ROOT_LOGGER = False
 CELERY_BEAT_SCHEDULE = {
+    # Clicks wait in Redis; this saves what's left when traffic is under 20.
+    "flush-clicks": {
+        "task": "shortener.tasks.flush_clicks_task",
+        "schedule": 5.0,
+    },
     "archive-expired-urls": {
         "task": "shortener.tasks.archive_expired_urls",
         "schedule": crontab(hour=0, minute=0),

@@ -12,7 +12,6 @@ from django.test import Client
 from rest_framework_simplejwt.tokens import AccessToken
 
 from accounts.models import User
-from shortener.services.clicks.flush import _buffer, _lock
 from tests.helpers import get_me
 from url_shortener import celery_app
 from url_shortener.network.circuit_breaker import reset
@@ -53,16 +52,26 @@ def _clear_cache(settings: Any) -> None:
     cache.clear()
     caches["throttle"].clear()
     reset()
-    with _lock:
-        _buffer.clear()
 
 
 class FakeRedis:
-    """The revoked-token store without a Redis server: ``SET ... EX`` and ``EXISTS``."""
+    """Redis without a server: ``SET``/``EXISTS`` for tokens, lists for clicks."""
 
     def __init__(self) -> None:
         """No keys yet."""
         self.keys: dict[str, int] = {}
+        self.lists: dict[str, list[bytes]] = {}
+
+    def rpush(self, key: str, value: str) -> int:
+        """Append to the list; its new length."""
+        self.lists.setdefault(key, []).append(value.encode())
+        return len(self.lists[key])
+
+    def lpop(self, key: str, count: int) -> list[bytes] | None:
+        """Take up to ``count`` from the front; ``None`` when empty, like Redis."""
+        items = self.lists.get(key, [])
+        popped, self.lists[key] = items[:count], items[count:]
+        return popped or None
 
     def set(self, key: str, _value: int, ex: int) -> None:
         """Keep the key and its TTL."""
@@ -79,6 +88,9 @@ def fixture_redis(monkeypatch: pytest.MonkeyPatch) -> FakeRedis:
     fake = FakeRedis()
     monkeypatch.setattr(
         "accounts.services.tokens.get_redis_connection", lambda alias: fake
+    )
+    monkeypatch.setattr(
+        "shortener.services.clicks.buffer.get_redis_connection", lambda alias: fake
     )
     return fake
 

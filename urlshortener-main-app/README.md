@@ -26,11 +26,11 @@ graph LR
     Analytics --> DB
     Redirect -->|cache| Redis[(Redis)]
     Redirect -->|miss| DB
-    Redirect -->|click task| Redis
+    Redirect -->|click into clicks:buffer| Redis
     Health --> DB & Redis
 
     Redis --> Worker(Celery worker)
-    Beat(Celery Beat) -->|nightly archive| Redis
+    Beat(Celery Beat) -->|flush clicks every 5 s, nightly archive| Redis
     Worker --> DB
 
     Web -.-> Log[/logs/app.log/]
@@ -175,6 +175,12 @@ thread opens a new database connection (a few ms). That pays off for analytics,
 whose GROUP BYs grow with a URL's clicks, but not for 1 ms lookups, so auth,
 create checks, redirects, pagination and `/health/` run their queries one by one.
 
-Each click carries a `click_id` (UUID) made by the redirect. If a worker crashes
-after saving but before the ack, the re-run task finds the `click_id` saved and
-skips it: a click is never lost and never counted twice.
+Clicks are buffered in Redis (the `clicks:buffer` list), not in web memory. The
+redirect pushes the click and returns at once; the 20th waiting click sends
+`flush_clicks_task`, and Beat sends it every 5 s for quieter traffic. The task pops
+up to 100 clicks at a time and saves them in one bulk insert. If Redis is down,
+the request saves its own click.
+
+Each click carries a `click_id` (UUID) made by the redirect, so a click saved
+twice is counted once. **Trade-off:** a worker that crashes after popping clicks
+but before saving them loses that batch (at most 100 clicks).

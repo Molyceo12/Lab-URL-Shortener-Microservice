@@ -8,6 +8,7 @@ from django.utils import timezone
 
 from shortener.cache.forget import forget
 from shortener.models import Click, ShortURL
+from shortener.services.clicks.buffer import drain
 from shortener.services.clicks.click_details import ClickDetails
 from shortener.services.clicks.flush_batch import flush_batch
 
@@ -57,3 +58,12 @@ def forget_again_task(*values: str | None) -> None:
     """Second delete, a few seconds after a change: drops an old address a racing
     redirect cached between its database read and the first delete."""
     forget(*values)
+
+
+@shared_task(autoretry_for=(OperationalError,), retry_backoff=True, max_retries=3)
+def flush_clicks_task() -> int:
+    """Save every click waiting in Redis (at 20 clicks, and by Beat every 5 s)."""
+    saved = drain()
+    if saved:
+        logger.info("Saved %s buffered clicks", saved)
+    return saved
