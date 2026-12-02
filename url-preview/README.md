@@ -33,13 +33,14 @@ url-preview/
 
 ## API Endpoint
 
-Swagger: `http://localhost/preview/docs/` through the gateway (schema at `/preview/schema/`).
+Swagger: `http://localhost/api/v1/preview/docs/` through the gateway (schema at
+`/api/v1/preview/schema/`).
 
 **SSRF guard:** a URL whose host is, or resolves to, a local or private address
 (`localhost`, `10.x`, `127.0.0.1.nip.io`, Docker names, `169.254.169.254`) gets `400`.
 Redirects are followed one hop at a time, and every hop is checked the same way.
 
-**POST** `/preview/`
+**POST** `/api/v1/preview/`
 
 Request:
 ```json
@@ -79,7 +80,7 @@ docker compose up --build
 docker compose up -d --build
 ```
 
-Service runs at `http://localhost:8001/preview/`
+Service runs at `http://localhost:8001/api/v1/preview/`
 
 ## Configuration
 

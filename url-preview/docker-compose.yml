@@ -17,13 +17,7 @@ services:
     restart: unless-stopped
     labels:
       - traefik.enable=true
-      # /api/v1/preview/ → this service's /preview/, rate-limited.
+      # The API, its Swagger and schema all live under /api/v1/preview/.
       - traefik.http.routers.preview.rule=PathPrefix(`/api/v1/preview`)
-      - traefik.http.routers.preview.middlewares=api-limit@docker,preview-path
-      - traefik.http.middlewares.preview-path.replacepathregex.regex=^/api/v1/preview(.*)
-      - traefik.http.middlewares.preview-path.replacepathregex.replacement=/preview$${1}
-      # Swagger under /preview/docs/ (the main app owns /api/docs/).
-      - traefik.http.routers.preview-docs.rule=PathPrefix(`/preview/docs`) || PathPrefix(`/preview/schema`)
-      - traefik.http.routers.preview-docs.middlewares=api-limit@docker
-      - traefik.http.routers.preview-docs.service=preview
+      - traefik.http.routers.preview.middlewares=api-limit@docker
       - traefik.http.services.preview.loadbalancer.server.port=8001
