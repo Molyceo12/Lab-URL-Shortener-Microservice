@@ -6,14 +6,17 @@ import pytest
 from rest_framework.test import APIClient
 
 from preview_app.exceptions import BlockedURL, FetchFailed, NotHTML
+from tests.conftest import MakeToken
 
 PREVIEW = {"title": "T", "description": "D", "favicon": "https://a.io/favicon.ico"}
 
 
 @pytest.fixture(name="client")
-def fixture_client() -> APIClient:
-    """An API client for the preview endpoint."""
-    return APIClient()
+def fixture_client(make_token: MakeToken) -> APIClient:
+    """An API client calling as the main app, with a valid service token."""
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {make_token()}")
+    return client
 
 
 def test_preview_returns_the_data(

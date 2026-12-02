@@ -73,6 +73,14 @@ DATABASES = {
     )
 }
 
+# Callers prove themselves with an RS256 JWT: aud = this service, iss = the main app.
+# Public key only (one-line PEM, \n for newlines): it checks tokens, can't make them.
+SERVICE_NAME = "preview"
+TRUSTED_ISSUER = "main-app"
+SERVICE_JWT_PUBLIC_KEY = os.environ.get("SERVICE_JWT_PUBLIC_KEY", "").replace(
+    "\\n", "\n"
+)
+
 # Per-domain circuit breaker counts, shared by every worker.
 REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
 REDIS_TIMEOUT = 1  # seconds

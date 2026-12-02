@@ -36,7 +36,7 @@ url-preview/
 
 ## API Endpoint
 
-**Internal only:** the gateway publishes just the docs; other services call the API
+**Internal only, service token required:** the gateway publishes just the docs; other services call the API
 inside Docker at `http://preview:8001/api/v1/preview/`.
 
 Swagger: `http://localhost/api/v1/preview/docs/` through the gateway (schema at
@@ -108,6 +108,7 @@ Key settings:
 - `ALLOWED_HOSTS` - Comma-separated hostnames
 - `DATABASE_URL` - Database URL (defaults to SQLite)
 - `REDIS_URL` - Redis for the per-domain circuit breaker (Docker sets `redis://preview-redis:6379/0`)
+- `SERVICE_JWT_PUBLIC_KEY` - Checks the main app's service JWT (see root README "Service-to-service auth")
 - `DJANGO_ENV` - Environment (dev/prod)
 - `DJANGO_SETTINGS_MODULE` - Settings module to use
 
