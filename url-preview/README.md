@@ -17,7 +17,7 @@ url-preview/
 ├── preview_app/               # Preview app
 │   ├── exceptions/            # errors.py (API errors), transient.py
 │   ├── serializers/           # request.py, response.py, error.py
-│   ├── services/              # fetch.py (fetch + retries), parser.py
+│   ├── services/              # fetch.py, fetch_html.py (download + retries), parser.py
 │   ├── utils/constants.py     # Headers, limits, schemes
 │   ├── validations/url.py     # SSRF guard: public hosts only
 │   ├── views/preview.py       # POST /api/v1/preview/
