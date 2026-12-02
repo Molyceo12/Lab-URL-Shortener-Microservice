@@ -1,7 +1,15 @@
 {
     "python-envs.defaultEnvManager": "ms-python.python:system",
     "python.defaultInterpreterPath": "${workspaceFolder}/urlshortener-main-app/.venv/Scripts/python.exe",
+    "python.analysis.extraPaths": [
+        "${workspaceFolder}/urlshortener-main-app",
+        "${workspaceFolder}/url-preview",
+        "${workspaceFolder}/url-preview/.venv/Lib/site-packages"
+    ],
     "pylint.importStrategy": "fromEnvironment",
-    "pylint.args": ["--rcfile=${workspaceFolder}/urlshortener-main-app/pyproject.toml"],
+    "pylint.args": [
+        "--rcfile=${workspaceFolder}/urlshortener-main-app/pyproject.toml",
+        "--init-hook=import sys; sys.path += [r'${workspaceFolder}/url-preview', r'${workspaceFolder}/url-preview/.venv/Lib/site-packages']"
+    ],
     "pylint.cwd": "${workspaceFolder}/urlshortener-main-app"
 }
