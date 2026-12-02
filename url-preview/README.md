@@ -33,7 +33,7 @@ url-preview/
 
 ## API Endpoint
 
-Swagger: `http://localhost:8001/api/docs/` (schema at `/api/schema/`).
+Swagger: `http://localhost/preview/docs/` through the gateway (schema at `/preview/schema/`).
 
 **SSRF guard:** a URL whose host is, or resolves to, a local or private address
 (`localhost`, `10.x`, `127.0.0.1.nip.io`, Docker names, `169.254.169.254`) gets `400`.

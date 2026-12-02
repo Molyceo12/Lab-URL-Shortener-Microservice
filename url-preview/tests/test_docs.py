@@ -14,7 +14,7 @@ def fixture_client() -> APIClient:
 
 def test_schema_documents_preview_and_its_codes(client: APIClient) -> None:
     """``POST /preview/`` is in the schema with its success and error codes."""
-    response = client.get("/api/schema/", {"format": "json"})
+    response = client.get("/preview/schema/", {"format": "json"})
     assert response.status_code == 200
     paths: dict[str, Any] = response.json()["paths"]
     assert set(paths["/preview/"]["post"]["responses"]) == {"200", "400", "415", "502"}
@@ -22,4 +22,4 @@ def test_schema_documents_preview_and_its_codes(client: APIClient) -> None:
 
 def test_swagger_page_loads(client: APIClient) -> None:
     """The Swagger UI page is served."""
-    assert client.get("/api/docs/").status_code == 200
+    assert client.get("/preview/docs/").status_code == 200

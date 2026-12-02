@@ -1,6 +1,7 @@
-# API gateway: Traefik on :80 sends /api/v1/preview/ to the preview service and
-# everything else to the main app. Each app keeps its own compose file.
-# Run: docker compose up --build -d   (.env sets the prod profile; dashboard :8080)
+# API gateway: Traefik on :80 is the only published port. It sends
+# /api/v1/preview/ and /preview/docs/ to the preview service, /grafana/ to
+# Grafana, and everything else to the main app. Each app keeps its own compose file.
+# Run: docker compose up --build -d   (.env sets the prod profile)
 include:
   - path: urlshortener-main-app/docker-compose.yml
     env_file: urlshortener-main-app/.env
@@ -15,18 +16,20 @@ services:
       # Only containers with traefik.enable=true get a route.
       - --providers.docker.exposedbydefault=false
       - --entrypoints.web.address=:80
-      # Every route on :80 goes through the rate limit below.
-      - --entrypoints.web.http.middlewares=api-limit@docker
-      - --api.insecure=true
+      - --api.dashboard=true
     ports:
       - "80:80"
-      - "8080:8080"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
-    # 100 requests a minute per client IP, up to 20 at once; over that → 429.
-    # Counted per Traefik copy; the apps keep their own Redis limits (login etc.).
     labels:
       - traefik.enable=true
+      # 100 requests a minute per client IP, up to 20 at once; over that → 429.
+      # Used by the app routes; counted per Traefik copy.
       - traefik.http.middlewares.api-limit.ratelimit.average=100
       - traefik.http.middlewares.api-limit.ratelimit.period=1m
       - traefik.http.middlewares.api-limit.ratelimit.burst=20
+      # Dashboard at http://traefik.localhost, behind a login (it has none itself).
+      - traefik.http.routers.dashboard.rule=Host(`traefik.localhost`)
+      - traefik.http.routers.dashboard.service=api@internal
+      - traefik.http.routers.dashboard.middlewares=dashboard-auth
+      - traefik.http.middlewares.dashboard-auth.basicauth.users=${TRAEFIK_DASHBOARD_USERS:-}

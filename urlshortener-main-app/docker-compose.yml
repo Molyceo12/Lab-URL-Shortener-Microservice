@@ -22,13 +22,13 @@ x-after-migrate: &after-migrate
 x-app: &app
   <<: *base
   depends_on: *after-migrate
-  ports:
-    - "8000:8000"
-  # Behind the root gateway (Traefik) every path the preview doesn't take comes here.
+  # No published port: reached only through the root gateway (Traefik), which
+  # sends here every path the preview and Grafana don't take.
   labels:
     - traefik.enable=true
     - traefik.http.routers.main.rule=PathPrefix(`/`)
     - traefik.http.routers.main.priority=1
+    - traefik.http.routers.main.middlewares=api-limit@docker
     - traefik.http.services.main.loadbalancer.server.port=8000
   healthcheck:
     test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen(u.Request('http://localhost:8000/health/', headers={'X-Forwarded-Proto': 'https'}), timeout=5)"]
@@ -44,8 +44,6 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - postgres_data:/var/lib/postgresql/data
-    ports:
-      - "5433:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 5s
@@ -129,10 +127,15 @@ services:
   grafana:
     image: grafana/grafana:12.1.0
     restart: unless-stopped
-    ports:
-      - "3000:3000"
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
+      # Served by the gateway under /grafana/.
+      GF_SERVER_ROOT_URL: "%(protocol)s://%(domain)s/grafana/"
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.grafana.rule=PathPrefix(`/grafana`)
+      - traefik.http.services.grafana.loadbalancer.server.port=3000
     volumes:
       - ./observability/grafana/datasources.yml:/etc/grafana/provisioning/datasources/datasources.yml:ro
       - ./observability/grafana/dashboards.yml:/etc/grafana/provisioning/dashboards/dashboards.yml:ro

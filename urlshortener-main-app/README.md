@@ -99,10 +99,13 @@ python -m poetry run python -m pytest tests/integration
 
 | What | URL |
 |---|---|
-| Swagger | http://localhost:8000/api/docs/ |
-| Admin | http://localhost:8000/admin/ |
-| Health | http://localhost:8000/health/ |
-| Grafana (dashboard "URL Shortener") | http://localhost:3000 |
+| Swagger | http://localhost/api/docs/ |
+| Admin | http://localhost/admin/ |
+| Health | http://localhost/health/ |
+| Grafana (dashboard "URL Shortener") | http://localhost/grafana/ |
+
+These go through the root API gateway (see the [root README](../README.md)); the
+app's own port 8000 isn't published.
 
 ## API endpoints
 
