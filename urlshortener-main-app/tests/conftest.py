@@ -95,6 +95,14 @@ def fixture_redis(monkeypatch: pytest.MonkeyPatch) -> FakeRedis:
     return fake
 
 
+@pytest.fixture(autouse=True)
+def _no_preview_service(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No preview service in tests: creating a URL gets no preview."""
+    monkeypatch.setattr(
+        "shortener.services.short_codes.create.fetch_preview", lambda url: None
+    )
+
+
 @pytest.fixture(name="me")
 def fixture_me(db: None) -> User:  # pylint: disable=unused-argument
     """The logged-in user of ``auth_client``."""

@@ -23,6 +23,7 @@ graph LR
 
     Auth --> DB[(PostgreSQL)]
     URLs --> DB
+    URLs -->|title, description, favicon<br/>3 tries, breaker in Redis| Preview(Preview service<br/>preview:8001)
     Analytics --> DB
     Redirect -->|cache| Redis[(Redis)]
     Redirect -->|miss| DB
