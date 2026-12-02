@@ -217,6 +217,9 @@ CACHES = {
     },
 }
 
+# Other services, called inside Docker by service name (not through the gateway).
+PREVIEW_SERVICE_URL = config("PREVIEW_SERVICE_URL", default="http://preview:8001")
+
 # Celery queues tasks in Redis DB 1, apart from the cache in DB 0.
 CELERY_BROKER_URL = config("CELERY_BROKER_URL", default="redis://localhost:6380/1")
 CELERY_BROKER_CONNECTION_TIMEOUT = 1
