@@ -13,7 +13,7 @@ from preview_app.services.parser import (
     extract_favicon,
     extract_title,
 )
-from preview_app.utils.errors import FetchFailed, NotHTML
+from preview_app.utils.errors import BlockedURL, FetchFailed, NotHTML
 
 PAGE = b"""<html><head><meta charset="utf-8">
 <title> Plain title </title>
@@ -21,6 +21,19 @@ PAGE = b"""<html><head><meta charset="utf-8">
 <meta name="description" content="About the page">
 <link rel="shortcut icon" href="/static/icon.png">
 </head><body>caf\xc3\xa9</body></html>"""
+
+
+# Fake DNS: test hosts resolve here instead of over the network.
+DNS = {"a.io": "93.184.216.34", "internal.example": "10.0.0.5", "web": "172.20.0.13"}
+
+
+@pytest.fixture(autouse=True)
+def _fake_dns(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``resolve`` answers from ``DNS``; IP literals resolve to themselves."""
+    monkeypatch.setattr(
+        "preview_app.services.public_host.resolve",
+        lambda host: [DNS.get(host, host)],
+    )
 
 
 def _soup(html: bytes | str) -> BeautifulSoup:
@@ -65,6 +78,7 @@ def _response(body: bytes, content_type: str, url: str = "https://a.io/") -> Any
     response.raw.read.return_value = body
     response.url = url
     response.encoding = "ISO-8859-1"
+    response.is_redirect = False
     return response
 
 
@@ -93,3 +107,63 @@ def test_fetch_preview_passes_http_errors_on(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setattr(requests, "get", lambda *a, **k: response)
     with pytest.raises(FetchFailed):
         fetch_preview("https://a.io/missing")
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://127.0.0.1/",
+        "http://localhost/",
+        "http://10.0.0.5/admin",
+        "http://internal.example/",
+        "http://web:8000/api/v1/urls/",
+        "http://[::1]/",
+    ],
+)
+def test_private_hosts_are_blocked(url: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Loopback, private, and names that resolve to them → ``BlockedURL``, no fetch."""
+    monkeypatch.setitem(DNS, "localhost", "127.0.0.1")
+    get = MagicMock()
+    monkeypatch.setattr(requests, "get", get)
+    with pytest.raises(BlockedURL):
+        fetch_preview(url)
+    get.assert_not_called()
+
+
+def _redirect(location: str) -> Any:
+    """A 302 response to ``location``."""
+    response = _response(b"", "text/html")
+    response.is_redirect = True
+    response.headers = {"Location": location}
+    return response
+
+
+def test_redirect_to_a_private_host_is_blocked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A public page redirecting to ``10.0.0.5`` → ``BlockedURL`` before that hop."""
+    calls: list[str] = []
+
+    def get(url: str, **_: Any) -> Any:
+        """The first hop redirects inside the network."""
+        calls.append(url)
+        return _redirect("http://10.0.0.5/secret")
+
+    monkeypatch.setattr(requests, "get", get)
+    with pytest.raises(BlockedURL):
+        fetch_preview("https://a.io/")
+    assert calls == ["https://a.io/"]
+
+
+def test_public_redirect_is_followed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A redirect to another public page is followed; the favicon uses the final URL."""
+    hops = iter([_redirect("/home/"), _response(PAGE, "text/html")])
+    monkeypatch.setattr(requests, "get", lambda *a, **k: next(hops))
+    assert fetch_preview("https://a.io/")["favicon"] == "https://a.io/static/icon.png"
+
+
+def test_redirect_loop_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    """More than 5 redirects → ``FetchFailed``."""
+    monkeypatch.setattr(requests, "get", lambda *a, **k: _redirect("/again"))
+    with pytest.raises(FetchFailed):
+        fetch_preview("https://a.io/")

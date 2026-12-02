@@ -2,17 +2,23 @@
 # Development Docker Compose
 
 services:
-  web:
+  preview:
     build:
       context: .
       dockerfile: Dockerfile
     command: python manage.py runserver 0.0.0.0:8001
     volumes:
       - .:/app
-    ports:
-      - "8001:8001"
+    # No published port: reached only through the root gateway (Traefik).
     env_file: .env
     environment:
       - DJANGO_SETTINGS_MODULE=short_url_preview.settings.dev
       - DEBUG=1
     restart: unless-stopped
+    labels:
+      - traefik.enable=true
+      # Only the Swagger docs are public. The API itself has no route: only other
+      # services call it, inside Docker, at http://preview:8001/api/v1/preview/.
+      - traefik.http.routers.preview.rule=PathPrefix(`/api/v1/preview/docs`) || PathPrefix(`/api/v1/preview/schema`)
+      - traefik.http.routers.preview.middlewares=api-limit@docker
+      - traefik.http.services.preview.loadbalancer.server.port=8001

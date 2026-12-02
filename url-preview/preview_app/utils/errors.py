@@ -18,3 +18,11 @@ class FetchFailed(APIException):
     status_code = status.HTTP_502_BAD_GATEWAY
     default_detail = "The URL couldn't be fetched."
     default_code = "fetch_failed"
+
+
+class BlockedURL(APIException):
+    """400: the host is, or resolves to, a local or private address (SSRF)."""
+
+    status_code = status.HTTP_400_BAD_REQUEST
+    default_detail = "Local or private addresses are refused."
+    default_code = "blocked_url"
