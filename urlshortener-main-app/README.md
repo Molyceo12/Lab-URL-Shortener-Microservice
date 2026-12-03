@@ -27,11 +27,11 @@ graph LR
     Analytics --> DB
     Redirect -->|cache| Redis[(Redis)]
     Redirect -->|miss| DB
-    Redirect -->|click into clicks:buffer| Redis
+    Redirect -->|click into the clicks queue| MQ[(RabbitMQ)]
     Health --> DB & Redis
 
-    Redis --> Worker(Celery worker)
-    Beat(Celery Beat) -->|flush clicks every 5 s, nightly archive| Redis
+    MQ --> Worker(Celery worker)
+    Beat(Celery Beat) -->|flush clicks every 5 s, nightly archive| MQ
     Worker --> DB
 
     Web -.-> Log[/logs/app.log/]
@@ -40,6 +40,7 @@ graph LR
     Prometheus(Prometheus) -.->|/metrics| Web
     Prometheus -.-> RE(Redis exporter) -.-> Redis
     Prometheus -.-> PE(Postgres exporter) -.-> DB
+    Prometheus -.->|:15692| MQ
     Grafana(Grafana<br/>3000) -.-> Prometheus
 ```
 
@@ -176,12 +177,15 @@ thread opens a new database connection (a few ms). That pays off for analytics,
 whose GROUP BYs grow with a URL's clicks, but not for 1 ms lookups, so auth,
 create checks, redirects, pagination and `/health/` run their queries one by one.
 
-Clicks are buffered in Redis (the `clicks:buffer` list), not in web memory. The
-redirect pushes the click and returns at once; the 20th waiting click sends
-`flush_clicks_task`, and Beat sends it every 5 s for quieter traffic. The task pops
-up to 100 clicks at a time and saves them in one bulk insert. If Redis is down,
-the request saves its own click.
+Clicks are buffered in RabbitMQ (the durable `clicks` queue, persistent messages),
+not in web memory. RabbitMQ is also Celery's broker; Redis keeps only the cache,
+revoked tokens and rate limits. The redirect publishes the click and returns at
+once; with 20 or more waiting it sends `flush_clicks_task`, and Beat sends it every
+5 s for quieter traffic. The task takes up to 100 clicks at a time, saves them in one
+bulk insert, and only then acks them. If RabbitMQ is down, the request saves its own
+click.
 
-Each click carries a `click_id` (UUID) made by the redirect, so a click saved
-twice is counted once. **Trade-off:** a worker that crashes after popping clicks
-but before saving them loses that batch (at most 100 clicks).
+Nothing is lost: a worker that crashes before the ack leaves its clicks in the
+queue for the next flush, and each click's `click_id` (UUID, made by the redirect)
+stops a click saved twice from being counted twice. Set `RABBITMQ_USER` and
+`RABBITMQ_PASSWORD` in `.env`; compose builds the broker URL from them.

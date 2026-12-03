@@ -266,7 +266,7 @@
     },
     {
       "id": 8,
-      "title": "Celery queue length",
+      "title": "RabbitMQ: tasks and clicks waiting",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
@@ -285,8 +285,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(redis_key_size{key=\"celery\"})",
-          "legendFormat": "tasks waiting"
+          "expr": "sum by (queue) (rabbitmq_queue_messages_ready{queue=~\"celery|clicks\"})",
+          "legendFormat": "{{queue}}"
         }
       ],
       "fieldConfig": {

@@ -1,4 +1,4 @@
-"""Celery app: runs background tasks (clicks, nightly archive) from the Redis queue."""
+"""Celery app: runs background tasks (clicks, nightly archive) from RabbitMQ."""
 
 from celery import Celery
 

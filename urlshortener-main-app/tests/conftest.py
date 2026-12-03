@@ -1,6 +1,7 @@
 """Shared test fixtures."""
 
 import importlib
+import ipaddress
 import logging
 from collections.abc import Iterator
 from types import ModuleType
@@ -14,6 +15,7 @@ from django.test import Client
 from rest_framework_simplejwt.tokens import AccessToken
 
 from accounts.models import User
+from shortener.services.clicks.buffer import QUEUE
 from tests.helpers import get_me
 from url_shortener import celery_app
 from url_shortener.network.circuit_breaker import reset
@@ -32,9 +34,18 @@ def _no_log_file() -> None:
 
 @pytest.fixture(autouse=True, scope="session")
 def _eager_celery() -> None:
-    """Tasks run inside ``.delay()``: no Redis broker or worker in tests."""
+    """Tasks run inside ``.delay()``; the click queue is in memory, no RabbitMQ."""
     celery_app.conf.task_always_eager = True
     celery_app.conf.task_eager_propagates = True
+    celery_app.conf.broker_url = "memory://"
+
+
+@pytest.fixture(autouse=True)
+def _empty_click_queue() -> Iterator[None]:
+    """Each test starts with no clicks waiting."""
+    with celery_app.connection_for_write() as connection:
+        connection.SimpleQueue(QUEUE).clear()
+    yield
 
 
 @pytest.fixture(autouse=True)
@@ -57,23 +68,11 @@ def _clear_cache(settings: Any) -> None:
 
 
 class FakeRedis:
-    """Redis without a server: ``SET``/``EXISTS`` for tokens, lists for clicks."""
+    """Redis without a server: ``SET``/``EXISTS`` for revoked tokens."""
 
     def __init__(self) -> None:
         """No keys yet."""
         self.keys: dict[str, int] = {}
-        self.lists: dict[str, list[bytes]] = {}
-
-    def rpush(self, key: str, value: str) -> int:
-        """Append to the list; its new length."""
-        self.lists.setdefault(key, []).append(value.encode())
-        return len(self.lists[key])
-
-    def lpop(self, key: str, count: int) -> list[bytes] | None:
-        """Take up to ``count`` from the front; ``None`` when empty, like Redis."""
-        items = self.lists.get(key, [])
-        popped, self.lists[key] = items[:count], items[count:]
-        return popped or None
 
     def set(self, key: str, _value: int, ex: int) -> None:
         """Keep the key and its TTL."""
@@ -91,17 +90,34 @@ def fixture_redis(monkeypatch: pytest.MonkeyPatch) -> FakeRedis:
     monkeypatch.setattr(
         "accounts.services.tokens.get_redis_connection", lambda alias: fake
     )
-    monkeypatch.setattr(
-        "shortener.services.clicks.buffer.get_redis_connection", lambda alias: fake
-    )
     return fake
+
+
+# Names that look public but point at this machine.
+LOCAL_NAMES = {"localtest.me", "127.0.0.1.nip.io"}
+
+
+def _fake_resolve(host: str) -> list[str]:
+    """IP literals resolve to themselves, LOCAL_NAMES to 127.0.0.1, the rest public."""
+    try:
+        ipaddress.ip_address(host)
+        return [host]
+    except ValueError:
+        return ["127.0.0.1" if host in LOCAL_NAMES else "93.184.216.34"]
+
+
+@pytest.fixture(autouse=True)
+def _fake_dns(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No real DNS lookups in tests."""
+    monkeypatch.setattr("shortener.validations.url.resolve", _fake_resolve)
 
 
 @pytest.fixture(autouse=True)
 def _no_preview_service(monkeypatch: pytest.MonkeyPatch) -> None:
     """No preview service in tests: creating a URL gets no preview."""
     monkeypatch.setattr(
-        "shortener.services.short_codes.create.fetch_preview", lambda url: None
+        "shortener.services.short_codes.create.add_preview.fetch_preview",
+        lambda url: None,
     )
 
 
