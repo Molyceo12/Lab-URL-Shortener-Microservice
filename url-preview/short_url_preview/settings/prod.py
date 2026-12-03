@@ -1,26 +1,22 @@
-"""
-Django settings for short_url_preview project - Production.
-"""
+"""Production (Docker, server): debug pages off, HTTPS settings from ``.env``."""
 
-import os
+from decouple import Csv, config
 
 from .base import *  # noqa: F403  # pylint: disable=wildcard-import,unused-wildcard-import
 from .base import BASE_DIR
 
 DEBUG = False
 
-# Security settings
-SECURE_SSL_REDIRECT = True
-SECURE_HSTS_SECONDS = 31536000
-SECURE_HSTS_INCLUDE_SUBDOMAINS = True
-SECURE_HSTS_PRELOAD = True
+# Off by default: the gateway serves plain http://localhost and the main app calls
+# http://preview:8001 inside Docker. A real server behind HTTPS turns them on in .env.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+SECURE_SSL_REDIRECT = config("SECURE_SSL_REDIRECT", default=False, cast=bool)
+SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = config(
+    "SECURE_COOKIES", default=False, cast=bool
+)
+SECURE_HSTS_SECONDS = config("SECURE_HSTS_SECONDS", default=0, cast=int)
 SECURE_CONTENT_TYPE_NOSNIFF = True
-SECURE_BROWSER_XSS_FILTER = True
-SESSION_COOKIE_SECURE = True
-CSRF_COOKIE_SECURE = True
 
-# Use environment variables for allowed hosts
-ALLOWED_HOSTS = os.environ.get("ALLOWED_HOSTS", "").split(",")
+ALLOWED_HOSTS = config("ALLOWED_HOSTS", default="localhost,traefik", cast=Csv())
 
-# Static files
 STATIC_ROOT = BASE_DIR / "staticfiles"

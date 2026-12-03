@@ -37,3 +37,6 @@ htmlcov/
 
 # Local notes
 docs/
+
+# Log files
+logs/

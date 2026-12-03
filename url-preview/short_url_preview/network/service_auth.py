@@ -1,34 +1,25 @@
 """Only trusted services may call: ``Authorization: Bearer <RS256 JWT>``."""
 
-from dataclasses import dataclass
-from typing import Any
-
 import jwt
 from django.conf import settings
-from drf_spectacular.extensions import OpenApiAuthenticationExtension
-from rest_framework.authentication import BaseAuthentication, get_authorization_header
-from rest_framework.exceptions import AuthenticationFailed
+from rest_framework.authentication import get_authorization_header
+from rest_framework.permissions import BasePermission
 from rest_framework.request import Request
+from rest_framework.views import APIView
 
 
-@dataclass(frozen=True)
-class Service:
-    """The calling service, in place of a user."""
+class ServiceTokenRequired(BasePermission):
+    """A JWT signed by the trusted issuer for this service; else 403."""
 
-    name: str
-    is_authenticated: bool = True
+    message = "Missing or invalid service token."
 
-
-class ServiceJWTAuthentication(BaseAuthentication):
-    """Accept a JWT signed by the trusted issuer for this service; else 401."""
-
-    def authenticate(self, request: Request) -> tuple[Service, dict[str, Any]] | None:
-        """``None`` without a Bearer header; ``AuthenticationFailed`` if invalid."""
+    def has_permission(self, request: Request, view: APIView) -> bool:
+        """Valid signature, issuer, audience and expiry."""
         parts = get_authorization_header(request).split()
         if len(parts) != 2 or parts[0].lower() != b"bearer":
-            return None
+            return False
         try:
-            claims: dict[str, Any] = jwt.decode(
+            jwt.decode(
                 parts[1],
                 settings.SERVICE_JWT_PUBLIC_KEY,
                 algorithms=["RS256"],
@@ -37,20 +28,5 @@ class ServiceJWTAuthentication(BaseAuthentication):
                 options={"require": ["exp", "iat", "iss", "aud"]},
             )
         except jwt.PyJWTError:
-            raise AuthenticationFailed("Invalid service token.") from None
-        return Service(claims["iss"]), claims
-
-    def authenticate_header(self, request: Request) -> str:
-        """Makes a missing token a 401, not a 403."""
-        return 'Bearer realm="services"'
-
-
-class ServiceJWTScheme(OpenApiAuthenticationExtension):  # type: ignore[no-untyped-call]
-    """Shows the Bearer token in Swagger."""
-
-    target_class = ServiceJWTAuthentication
-    name = "serviceJWT"
-
-    def get_security_definition(self, auto_schema: Any) -> dict[str, str]:
-        """HTTP bearer with a JWT."""
-        return {"type": "http", "scheme": "bearer", "bearerFormat": "JWT"}
+            return False
+        return True

@@ -6,7 +6,6 @@ from rest_framework.decorators import (
     authentication_classes,
     permission_classes,
 )
-from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -16,7 +15,7 @@ from preview_app.serializers import (
     PreviewResponseSerializer,
 )
 from preview_app.services import fetch_preview
-from short_url_preview.network.service_auth import ServiceJWTAuthentication
+from short_url_preview.network.service_auth import ServiceTokenRequired
 
 
 @extend_schema(
@@ -24,7 +23,7 @@ from short_url_preview.network.service_auth import ServiceJWTAuthentication
     responses={
         200: PreviewResponseSerializer,
         400: OpenApiResponse(description="Bad URL, or a local or private address."),
-        401: OpenApiResponse(
+        403: OpenApiResponse(
             ErrorSerializer, description="Missing or invalid service token."
         ),
         415: ErrorSerializer,
@@ -35,8 +34,8 @@ from short_url_preview.network.service_auth import ServiceJWTAuthentication
     },
 )
 @api_view(["POST"])
-@authentication_classes([ServiceJWTAuthentication])
-@permission_classes([IsAuthenticated])
+@authentication_classes([])
+@permission_classes([ServiceTokenRequired])
 def preview(request: Request) -> Response:
     """``{"url"}`` → ``{"title", "description", "favicon"}``; trusted services only."""
     serializer = PreviewRequestSerializer(data=request.data)

@@ -34,9 +34,9 @@ def test_valid_token_is_accepted(make_token: MakeToken, fetch: MagicMock) -> Non
     fetch.assert_called_once()
 
 
-def test_no_token_is_401(fetch: MagicMock) -> None:
-    """No ``Authorization`` header → 401 and no fetch."""
-    assert _post(None) == 401
+def test_no_token_is_403(fetch: MagicMock) -> None:
+    """No ``Authorization`` header → 403 and no fetch."""
+    assert _post(None) == 403
     fetch.assert_not_called()
 
 
@@ -49,23 +49,23 @@ def test_no_token_is_401(fetch: MagicMock) -> None:
     ],
     ids=["wrong-audience", "wrong-issuer", "expired"],
 )
-def test_bad_claims_are_401(
+def test_bad_claims_are_403(
     make_token: MakeToken, fetch: MagicMock, claims: dict[str, object]
 ) -> None:
-    """Token for another service, from another issuer, or expired → 401."""
-    assert _post(make_token(**claims)) == 401
+    """Token for another service, from another issuer, or expired → 403."""
+    assert _post(make_token(**claims)) == 403
     fetch.assert_not_called()
 
 
-def test_untrusted_key_is_401(
+def test_untrusted_key_is_403(
     make_token: MakeToken, fetch: MagicMock, other_private_key: str
 ) -> None:
-    """A well-formed token signed with another key → 401."""
-    assert _post(make_token(private_key=other_private_key)) == 401
+    """A well-formed token signed with another key → 403."""
+    assert _post(make_token(private_key=other_private_key)) == 403
     fetch.assert_not_called()
 
 
-def test_garbage_token_is_401(fetch: MagicMock) -> None:
-    """Not a JWT at all → 401."""
-    assert _post("not-a-jwt") == 401
+def test_garbage_token_is_403(fetch: MagicMock) -> None:
+    """Not a JWT at all → 403."""
+    assert _post("not-a-jwt") == 403
     fetch.assert_not_called()

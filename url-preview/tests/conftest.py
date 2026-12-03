@@ -9,9 +9,8 @@ import pybreaker
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-from django.conf import settings as django_settings
 
-from preview_app.exceptions import is_transient
+from preview_app.services.fetch import domain_breaker
 from short_url_preview.network import circuit_breaker as breaker
 
 MakeToken = Callable[..., str]
@@ -71,26 +70,14 @@ def _public_dns(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
-@pytest.fixture(name="domain_breakers", autouse=True)
-def fixture_domain_breakers(
-    monkeypatch: pytest.MonkeyPatch,
-) -> dict[str, pybreaker.CircuitBreaker]:
-    """No Redis server in tests: Redis is "up" and domain breakers live in memory."""
-    breakers: dict[str, pybreaker.CircuitBreaker] = {}
-
-    def in_memory(host: str) -> pybreaker.CircuitBreaker:
-        """Same rules as the real breaker, state in this dict."""
-        return breakers.setdefault(
-            host,
-            pybreaker.CircuitBreaker(
-                fail_max=django_settings.BREAKER_FAIL_MAX,
-                reset_timeout=django_settings.BREAKER_COOLDOWN,
-                exclude=[lambda exc: not is_transient(exc)],
-            ),
-        )
-
-    monkeypatch.setattr(breaker, "domain_breaker", in_memory)
+@pytest.fixture(autouse=True)
+def _breakers_in_memory(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No Redis server in tests: Redis is "up", breaker state lives in memory."""
+    monkeypatch.setattr(
+        pybreaker,
+        "CircuitRedisStorage",
+        lambda state, *_, **__: pybreaker.CircuitMemoryStorage(state),
+    )
     monkeypatch.setattr(breaker.redis_client, "ping", lambda: True)
     monkeypatch.setattr("tenacity.nap.time.sleep", lambda _: None)
-    breaker.redis_breaker.close()
-    return breakers
+    domain_breaker.cache_clear()
