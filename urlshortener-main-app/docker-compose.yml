@@ -2,6 +2,11 @@
 # `migrate` runs once first; the app services wait for it.
 x-app-env: &app-env
   DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+  CELERY_BROKER_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672//
+  # Other services are reached through Traefik's internal entrypoint, which finds
+  # them in Consul and load-balances; it isn't published, so outsiders can't use it.
+  PREVIEW_SERVICE_URL: http://traefik:8080
+  CONSUL_URL: http://consul:8500
 
 x-base: &base
   build: .
@@ -13,23 +18,19 @@ x-base: &base
   depends_on:
     db: {condition: service_healthy}
     redis: {condition: service_healthy}
+    rabbitmq: {condition: service_healthy}
 
 x-after-migrate: &after-migrate
   db: {condition: service_healthy}
   redis: {condition: service_healthy}
+  rabbitmq: {condition: service_healthy}
   migrate: {condition: service_completed_successfully}
 
 x-app: &app
   <<: *base
   depends_on: *after-migrate
-  # No published port: reached only through the root gateway (Traefik), which
-  # sends here every path the preview and Grafana don't take.
-  labels:
-    - traefik.enable=true
-    - traefik.http.routers.main.rule=PathPrefix(`/`)
-    - traefik.http.routers.main.priority=1
-    - traefik.http.routers.main.middlewares=api-limit@docker
-    - traefik.http.services.main.loadbalancer.server.port=8000
+  # No published port: Gunicorn registers it in Consul (gunicorn.conf.py), and
+  # Traefik routes every path the preview and Grafana don't take here.
   healthcheck:
     test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen(u.Request('http://localhost:8000/health/', headers={'X-Forwarded-Proto': 'https'}), timeout=5)"]
     start_period: 30s
@@ -52,10 +53,28 @@ services:
   redis:
     image: redis:7
     restart: unless-stopped
-    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD}
+    command: redis-server --appendonly yes --appendfsync always --requirepass ${REDIS_PASSWORD}
+    volumes:
+      - redis_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
       interval: 5s
+      retries: 10
+
+  # Celery broker and the click queue. Its data dir is named after the hostname,
+  # so the hostname is fixed to keep the volume's queues across restarts.
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    hostname: rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?set RABBITMQ_USER in .env}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
       retries: 10
 
   migrate:
@@ -114,7 +133,6 @@ services:
     restart: unless-stopped
     environment:
       REDIS_ADDR: redis://:${REDIS_PASSWORD}@redis:6379
-      REDIS_EXPORTER_CHECK_SINGLE_KEYS: db1=celery
     depends_on: [redis]
 
   postgres-exporter:
@@ -135,6 +153,7 @@ services:
     labels:
       - traefik.enable=true
       - traefik.http.routers.grafana.rule=PathPrefix(`/grafana`)
+      - traefik.http.routers.grafana.entrypoints=web
       - traefik.http.services.grafana.loadbalancer.server.port=3000
     volumes:
       - ./observability/grafana/datasources.yml:/etc/grafana/provisioning/datasources/datasources.yml:ro
@@ -145,6 +164,8 @@ services:
 
 volumes:
   postgres_data:
+  redis_data:
+  rabbitmq_data:
   app_logs:
   prometheus_data:
   grafana_data:

@@ -1,26 +1,42 @@
-# API gateway: Traefik on :80 is the only published port. It sends
-# /api/v1/preview/ and /preview/docs/ to the preview service, /grafana/ to
-# Grafana, and everything else to the main app. Each app keeps its own compose file.
-# Run: docker compose up --build -d   (.env sets the prod profile)
+# Starts both apps behind Traefik, the only published port (:80).
 include:
   - path: urlshortener-main-app/docker-compose.yml
     env_file: urlshortener-main-app/.env
   - path: url-preview/docker-compose.yml
 
 services:
+  # Service registry: each app container registers its own address and health check.
+  # No published port: only Traefik and the apps reach it.
+  consul:
+    image: hashicorp/consul:1.20
+    restart: unless-stopped
+    command: agent -dev -client=0.0.0.0
+    healthcheck:
+      test: ["CMD", "consul", "members"]
+      interval: 5s
+      retries: 10
+
   traefik:
     image: traefik:v3.6
     restart: unless-stopped
     command:
+      # Grafana and the dashboard come from Docker labels; the apps from Consul.
       - --providers.docker=true
-      # Only containers with traefik.enable=true get a route.
       - --providers.docker.exposedbydefault=false
+      - --providers.consulcatalog=true
+      - --providers.consulcatalog.endpoint.address=consul:8500
+      - --providers.consulcatalog.exposedbydefault=false
+      # web (:80) is public; internal (:8080) isn't published, so only containers
+      # reach it: services call each other's private APIs through it.
       - --entrypoints.web.address=:80
+      - --entrypoints.internal.address=:8080
       - --api.dashboard=true
     ports:
       - "80:80"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      consul: {condition: service_healthy}
     labels:
       - traefik.enable=true
       # 100 requests a minute per client IP, up to 20 at once; over that → 429.
@@ -30,6 +46,7 @@ services:
       - traefik.http.middlewares.api-limit.ratelimit.burst=20
       # Dashboard at http://traefik.localhost, behind a login (it has none itself).
       - traefik.http.routers.dashboard.rule=Host(`traefik.localhost`)
+      - traefik.http.routers.dashboard.entrypoints=web
       - traefik.http.routers.dashboard.service=api@internal
       - traefik.http.routers.dashboard.middlewares=dashboard-auth
       - traefik.http.middlewares.dashboard-auth.basicauth.users=${TRAEFIK_DASHBOARD_USERS:-}

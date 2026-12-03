@@ -54,12 +54,16 @@ The main app calls the preview API with `Authorization: Bearer <JWT>`. The token
 signed **RS256** with the main app's private key, names `iss=main-app` and
 `aud=preview`, and expires after 60 s; a new one is signed for every call (no refresh
 token). The preview holds only the public key: it can check tokens, not make them.
-Without a valid token the preview answers `401`; its Swagger docs stay public.
+Without a valid token the preview answers `403`; its Swagger docs stay public.
 
-Make a key pair once and put each line in its app's `.env`:
+Make a key pair once (Git Bash) and print each key as one line for `.env`:
 
 ```bash
-urlshortener-main-app/.venv/Scripts/python scripts/make_service_keys.py
+openssl genrsa -out private.pem 2048
+openssl rsa -in private.pem -pubout -out public.pem
+awk '{printf "%s\\n", $0}' private.pem; echo
+awk '{printf "%s\\n", $0}' public.pem; echo
+rm private.pem public.pem
 ```
 
 - `urlshortener-main-app/.env` → `SERVICE_JWT_PRIVATE_KEY=...`
