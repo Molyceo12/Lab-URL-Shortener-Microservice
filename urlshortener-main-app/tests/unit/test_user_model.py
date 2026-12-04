@@ -1,4 +1,4 @@
-"""Tests for the custom ``User`` model and its admin."""
+"""Tests for the custom ``User`` model."""
 
 import pytest
 from django.db import IntegrityError
