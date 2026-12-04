@@ -86,6 +86,8 @@ def test_create_with_alias_expiry_tags_and_details(client: Client) -> None:
         ({"original_url": "http://localhost:8000/"}, "original_url"),
         ({"original_url": "http://127.0.0.1/admin/"}, "original_url"),
         ({"original_url": "http://10.0.0.5/"}, "original_url"),
+        ({"original_url": "http://localtest.me/"}, "original_url"),
+        ({"original_url": "http://127.0.0.1.nip.io/"}, "original_url"),
         ({"original_url": "http://testserver/abc1234/"}, "original_url"),
         ({"custom_alias": "API"}, "custom_alias"),
         ({"custom_alias": "health"}, "custom_alias"),

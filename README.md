@@ -28,10 +28,11 @@ docker compose up --build -d
 
 | What | URL |
 |---|---|
-| Main app (API, Swagger, admin, health) | http://localhost/api/v1/urls/ , http://localhost/api/docs/ , http://localhost/admin/ |
+| Main app (API, Swagger, health) | http://localhost/api/v1/urls/ , http://localhost/api/docs/ , http://localhost/health/ |
 | Preview Swagger (the API itself is internal only) | http://localhost/api/v1/preview/docs/ |
 | Grafana (its own login) | http://localhost/grafana/ |
 | Traefik dashboard (login from `TRAEFIK_DASHBOARD_USERS`) | http://traefik.localhost/dashboard/ |
+| Jaeger tracing (same login as the dashboard) | http://jaeger.localhost |
 | Postgres | not published: `docker compose exec db psql -U <user> <db>` |
 
 The gateway rate-limits the app routes: 100 requests a minute per IP, up to 20 at
@@ -48,18 +49,42 @@ Routes are Docker labels on each app's service, so adding a service means adding
 labels, not editing the gateway. Run one profile at a time (`prod` or `dev`):
 `web` and `web-dev` share the main route.
 
+## Tracing
+
+Both apps send OpenTelemetry traces to Jaeger: each request, database query, call to
+the preview and Celery task, joined into one trace across services. Open
+http://jaeger.localhost (the Traefik dashboard login), pick `main` or `preview`, then
+**Find Traces**. Tracing is on only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, which
+compose does (`http://jaeger:4318`).
+
+Useful **Tags** filters (the failing step is shown in red; click it for details):
+
+| Tag | Finds |
+|---|---|
+| `error=true` | requests that failed |
+| `http.status_code=500` | server errors |
+| `http.status_code=404` | not found |
+| `http.method=POST` | POST requests only |
+| `http.route=api/v1/urls/` | one endpoint |
+
+**Min Duration** (e.g. `500ms`) finds slow requests.
+
 ## Service-to-service auth
 
 The main app calls the preview API with `Authorization: Bearer <JWT>`. The token is
 signed **RS256** with the main app's private key, names `iss=main-app` and
 `aud=preview`, and expires after 60 s; a new one is signed for every call (no refresh
 token). The preview holds only the public key: it can check tokens, not make them.
-Without a valid token the preview answers `401`; its Swagger docs stay public.
+Without a valid token the preview answers `403`; its Swagger docs stay public.
 
-Make a key pair once and put each line in its app's `.env`:
+Make a key pair once (Git Bash) and print each key as one line for `.env`:
 
 ```bash
-urlshortener-main-app/.venv/Scripts/python scripts/make_service_keys.py
+openssl genrsa -out private.pem 2048
+openssl rsa -in private.pem -pubout -out public.pem
+awk '{printf "%s\\n", $0}' private.pem; echo
+awk '{printf "%s\\n", $0}' public.pem; echo
+rm private.pem public.pem
 ```
 
 - `urlshortener-main-app/.env` → `SERVICE_JWT_PRIVATE_KEY=...`

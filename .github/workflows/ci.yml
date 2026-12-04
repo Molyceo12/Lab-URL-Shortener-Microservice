@@ -17,6 +17,7 @@ jobs:
     env:
       # From the repo's Actions secrets, never written in this file.
       SECRET_KEY: ${{ secrets.SECRET_KEY }}
+      PREVIEW_SERVICE_URL: http://traefik:8080
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -44,6 +45,7 @@ jobs:
         working-directory: urlshortener-main-app
     env:
       SECRET_KEY: ${{ secrets.SECRET_KEY }}
+      PREVIEW_SERVICE_URL: http://traefik:8080
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

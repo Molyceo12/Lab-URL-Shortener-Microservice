@@ -7,6 +7,7 @@ import httpx
 import jwt
 import pybreaker
 import pytest
+from django.conf import settings as django_settings
 from django.test import Client
 from redis.exceptions import ConnectionError as RedisConnectionError
 
@@ -52,7 +53,8 @@ def test_preview_fills_empty_fields(
 ) -> None:
     """No title sent → all three come from the preview."""
     monkeypatch.setattr(
-        "shortener.services.short_codes.create.fetch_preview", lambda url: PREVIEW
+        "shortener.services.short_codes.create.add_preview.fetch_preview",
+        lambda url: PREVIEW,
     )
     url = _create(auth_client)
     assert (url.title, url.description, url.favicon) == tuple(PREVIEW.values())
@@ -64,7 +66,8 @@ def test_preview_keeps_the_users_title(
 ) -> None:
     """A title the user sent wins over the preview's."""
     monkeypatch.setattr(
-        "shortener.services.short_codes.create.fetch_preview", lambda url: PREVIEW
+        "shortener.services.short_codes.create.add_preview.fetch_preview",
+        lambda url: PREVIEW,
     )
     url = _create(auth_client, title="Mine")
     assert url.title == "Mine"
@@ -88,7 +91,7 @@ def test_fetch_preview_calls_the_service(
     monkeypatch.setattr(httpx, "post", post)
     assert fetch_preview("https://example.com/") == PREVIEW
     post.assert_called_once_with(
-        "http://preview:8001/api/v1/preview/",
+        f"{django_settings.PREVIEW_SERVICE_URL}/api/v1/preview/",
         json={"url": "https://example.com/"},
         headers=ANY,
         timeout=5,

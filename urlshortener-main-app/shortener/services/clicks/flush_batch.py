@@ -1,8 +1,9 @@
-"""Persist one batch of clicks with a single bulk insert."""
+"""Save a batch of clicks with one bulk insert."""
 
 import logging
+from collections import Counter
 
-from django.db import IntegrityError, transaction
+from django.db import transaction
 from django.db.models import F
 
 from shortener.models import Click, ShortURL
@@ -12,85 +13,40 @@ from shortener.services.clicks.click_details import ClickDetails
 logger = logging.getLogger(__name__)
 
 
-def _new_entries(
-    batch: list[tuple[int, ClickDetails]],
-) -> list[tuple[int, ClickDetails]]:
-    """The batch without repeats and without clicks whose ``click_id`` is saved."""
-    seen: set[tuple[int, str | None]] = set()
-    new_entries: list[tuple[int, ClickDetails]] = []
-    for url_id, details in batch:
-        key = (url_id, details.click_id)
-        if key in seen:
-            continue
-        seen.add(key)
-        if (
-            details.click_id is not None
-            and Click.objects.filter(url_id=url_id, click_id=details.click_id).exists()
-        ):
-            logger.warning("Click skipped: click_id=%s already saved", details.click_id)
-            continue
-        new_entries.append((url_id, details))
-    return new_entries
-
-
-def _insert(new_clicks: list[Click]) -> list[Click]:
-    """Save in bulk; on a clash, one by one so only the clashing click is skipped."""
-    try:
-        with transaction.atomic():
-            Click.objects.bulk_create(new_clicks)
-        return new_clicks
-    except IntegrityError:
-        saved: list[Click] = []
-        for click in new_clicks:
-            try:
-                with transaction.atomic():
-                    click.save()
-                saved.append(click)
-            except IntegrityError:
-                logger.warning(
-                    "Click skipped: click_id=%s already saved", click.click_id
-                )
-        return saved
-
-
 @transaction.atomic
 def flush_batch(batch: list[tuple[int, ClickDetails]]) -> None:
-    """Persist one batch of clicks with a single bulk insert."""
-    new_entries = _new_entries(batch)
-    if not new_entries:
-        return
+    """Save new clicks and add them to each URL's count; saved click_ids are skipped.
 
-    ip_geo: dict[str, tuple[str | None, str | None]] = {}
-    for _, details in new_entries:
-        if details.ip_address and details.ip_address not in ip_geo:
-            ip_geo[details.ip_address] = geo.locate(details.ip_address)
+    A rare clash with a click saved at the same moment fails the whole batch, which
+    the caller puts back: the next try skips that click.
+    """
+    saved = Click.objects.filter(
+        click_id__in=[d.click_id for _, d in batch if d.click_id]
+    ).values_list("url_id", "click_id")
+    seen: set[tuple[int, str | None]] = {(u, str(c)) for u, c in saved}
+    new: list[tuple[int, ClickDetails]] = []
+    for url_id, details in batch:
+        key = (url_id, details.click_id)
+        if details.click_id and key in seen:
+            continue
+        seen.add(key)
+        new.append((url_id, details))
 
-    new_clicks = [
+    places = {d.ip_address: geo.locate(d.ip_address) for _, d in new if d.ip_address}
+    Click.objects.bulk_create(
         Click(
             url_id=url_id,
-            ip_address=details.ip_address,
-            country=ip_geo.get(details.ip_address or "", (None, None))[0],
-            city=ip_geo.get(details.ip_address or "", (None, None))[1],
-            user_agent=details.user_agent,
-            referrer=details.referrer,
-            click_id=details.click_id,
+            ip_address=d.ip_address,
+            country=places.get(d.ip_address or "", (None, None))[0],
+            city=places.get(d.ip_address or "", (None, None))[1],
+            user_agent=d.user_agent,
+            referrer=d.referrer,
+            click_id=d.click_id,
         )
-        for url_id, details in new_entries
-    ]
-
-    counts: dict[int, int] = {}
-    for click in _insert(new_clicks):
-        counts[click.url_id] = counts.get(click.url_id, 0) + 1
-
-    for url_id, count in counts.items():
+        for url_id, d in new
+    )
+    for url_id, count in Counter(url_id for url_id, _ in new).items():
         ShortURL.objects.filter(pk=url_id).update(click_count=F("click_count") + count)
-
-    for url_id, details in new_entries:
-        place = ip_geo.get(details.ip_address or "", (None, None))
-        logger.debug(
-            "Click on url_id=%s country=%s city=%s referrer=%s",
-            url_id,
-            place[0],
-            place[1],
-            details.referrer,
-        )
+    for url_id, d in new:
+        country, city = places.get(d.ip_address or "", (None, None))
+        logger.debug("Click on url_id=%s country=%s city=%s", url_id, country, city)

@@ -3,7 +3,6 @@
 from urllib.parse import urljoin
 
 import requests
-from django.conf import settings
 from tenacity import (
     retry,
     retry_if_exception,
@@ -15,11 +14,15 @@ from preview_app.exceptions import FetchFailed, NotHTML, is_transient
 from preview_app.utils.constants import HEADERS, MAX_CONTENT_BYTES, MAX_REDIRECTS
 from preview_app.validations.url import check_public_url
 
+TIMEOUT = 10
+ATTEMPTS = 3
+BACKOFF = 0.5
+
 
 @retry(
     retry=retry_if_exception(is_transient),
-    stop=stop_after_attempt(settings.FETCH_ATTEMPTS),
-    wait=wait_exponential(multiplier=settings.FETCH_BACKOFF),
+    stop=stop_after_attempt(ATTEMPTS),
+    wait=wait_exponential(multiplier=BACKOFF),
     reraise=True,
 )
 def fetch_html(url: str) -> tuple[bytes, str | None, str]:
@@ -31,7 +34,7 @@ def fetch_html(url: str) -> tuple[bytes, str | None, str]:
         with requests.get(
             current,
             headers=HEADERS,
-            timeout=settings.FETCH_TIMEOUT,
+            timeout=TIMEOUT,
             stream=True,
             allow_redirects=False,
         ) as response:

@@ -36,7 +36,6 @@ ALLOWED_HOSTS: list[str] = config("ALLOWED_HOSTS", default="localhost", cast=Csv
 ALLOWED_HOSTS += ["web", "web-dev"]
 
 INSTALLED_APPS = [
-    "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
@@ -217,8 +216,8 @@ CACHES = {
     },
 }
 
-# Other services, called inside Docker by service name (not through the gateway).
-PREVIEW_SERVICE_URL = config("PREVIEW_SERVICE_URL", default="http://preview:8001")
+# Other services, through Traefik's internal entrypoint: it finds them in Consul.
+PREVIEW_SERVICE_URL = config("PREVIEW_SERVICE_URL")
 
 # Calls to other services carry a short-lived RS256 JWT signed with this key.
 # One-line PEM in .env, with \n for newlines.
@@ -228,18 +227,22 @@ SERVICE_JWT_PRIVATE_KEY = config("SERVICE_JWT_PRIVATE_KEY", default="").replace(
 )
 SERVICE_TOKEN_TTL = 60  # seconds
 
-# Celery queues tasks in Redis DB 1, apart from the cache in DB 0.
-CELERY_BROKER_URL = config("CELERY_BROKER_URL", default="redis://localhost:6380/1")
+# Celery's tasks and the click queue live in RabbitMQ (durable queues, persistent
+# messages). Give up after 1 s, so a down broker can't hold a redirect.
+CELERY_BROKER_URL = config(
+    "CELERY_BROKER_URL", default="amqp://guest:guest@localhost:5672//"
+)
 CELERY_BROKER_CONNECTION_TIMEOUT = 1
-CELERY_BROKER_TRANSPORT_OPTIONS = {"socket_connect_timeout": 1, "socket_timeout": 1}
 # A task is removed from the queue only after it finishes: a crashed worker's
-# task goes back to the queue for another worker.
+# task goes back to the queue for another worker. One task at a time per worker.
 CELERY_TASK_ACKS_LATE = True
+CELERY_TASK_REJECT_ON_WORKER_LOST = True
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_TIMEZONE = TIME_ZONE
 # Celery replaces the root logger's handlers by default; keep ours (JSON + app.log).
 CELERY_WORKER_HIJACK_ROOT_LOGGER = False
 CELERY_BEAT_SCHEDULE = {
-    # Clicks wait in Redis; this saves what's left when traffic is under 20.
+    # Clicks wait in the RabbitMQ "clicks" queue; this saves what's left under 20.
     "flush-clicks": {
         "task": "shortener.tasks.flush_clicks_task",
         "schedule": 5.0,

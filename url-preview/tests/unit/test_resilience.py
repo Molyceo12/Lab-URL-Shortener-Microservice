@@ -3,7 +3,6 @@
 from typing import Any
 from unittest.mock import MagicMock
 
-import pybreaker
 import pytest
 import requests
 from redis.exceptions import ConnectionError as RedisConnectionError
@@ -49,17 +48,16 @@ def test_retry_recovers(monkeypatch: pytest.MonkeyPatch) -> None:
     assert fetch_preview("https://a.io/")["title"] == "Hi"
 
 
-def test_4xx_is_not_retried_or_counted(
-    monkeypatch: pytest.MonkeyPatch,
-    domain_breakers: dict[str, pybreaker.CircuitBreaker],
-) -> None:
-    """A 404 won't change on retry: one attempt, no failure counted."""
+def test_4xx_is_not_retried_or_counted(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A 404 won't change on retry: one attempt each, and 3 of them don't open."""
     get = MagicMock(return_value=_status(404))
     monkeypatch.setattr(requests, "get", get)
-    with pytest.raises(FetchFailed):
-        fetch_preview("https://a.io/missing")
-    assert get.call_count == 1
-    assert domain_breakers["a.io"].fail_counter == 0
+    for _ in range(3):
+        with pytest.raises(FetchFailed):
+            fetch_preview("https://a.io/missing")
+    assert get.call_count == 3
+    monkeypatch.setattr(requests, "get", MagicMock(return_value=_page()))
+    assert fetch_preview("https://a.io/")["title"] == "Hi"
 
 
 def test_failing_domain_opens_its_circuit(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -78,16 +76,16 @@ def test_failing_domain_opens_its_circuit(monkeypatch: pytest.MonkeyPatch) -> No
     assert fetch_preview("https://b.io/")["title"] == "Hi"
 
 
-def test_redis_down_still_fetches(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Redis unreachable → no domain breaker, the page is still fetched."""
+def test_redis_down_opens_the_circuit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Redis unreachable → the circuit is open: 503, the site isn't requested."""
 
     def redis_down() -> None:
         """Redis can't be reached."""
         raise RedisConnectionError("down")
 
     monkeypatch.setattr(breaker.redis_client, "ping", redis_down)
-    domain_breaker = MagicMock()
-    monkeypatch.setattr(breaker, "domain_breaker", domain_breaker)
-    monkeypatch.setattr(requests, "get", MagicMock(return_value=_page()))
-    assert fetch_preview("https://a.io/")["title"] == "Hi"
-    domain_breaker.assert_not_called()
+    get = MagicMock(return_value=_page())
+    monkeypatch.setattr(requests, "get", get)
+    with pytest.raises(DomainUnavailable):
+        fetch_preview("https://a.io/")
+    get.assert_not_called()

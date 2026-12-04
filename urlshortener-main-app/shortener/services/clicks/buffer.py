@@ -1,41 +1,51 @@
-"""Clicks wait in a Redis list until a Celery task saves them in bulk.
+"""Clicks wait in a durable RabbitMQ queue until a Celery task saves them in bulk.
 
-Redis keeps them, not web memory, so a restarted web container loses nothing.
+A click is acked only after it's saved, and its ``click_id`` stops a resent one
+being counted twice: nothing is lost or doubled.
 """
 
-import json
 from dataclasses import asdict
-
-from django_redis import get_redis_connection
 
 from shortener.services.clicks.click_details import ClickDetails
 from shortener.services.clicks.flush_batch import flush_batch
+from url_shortener.celery import app
 
-KEY = "clicks:buffer"
+QUEUE = "clicks"
 BATCH_SIZE = 20
-# One flush saves at most this many per bulk insert, then loops until empty.
-POP_SIZE = 100
 
 
 def push(url_id: int, details: ClickDetails) -> int:
-    """Add one click to the list; the list's new length."""
-    entry = json.dumps({"url_id": url_id, **asdict(details)})
-    return int(get_redis_connection("default").rpush(KEY, entry))
+    """Add one click; how many now wait."""
+    with (
+        app.connection_for_write() as connection,
+        connection.SimpleQueue(QUEUE) as queue,
+    ):
+        queue.put({"url_id": url_id, "details": asdict(details)})
+        return int(queue.qsize())
 
 
 def drain() -> int:
-    """Save every waiting click in bulk; how many were saved.
-
-    ``LPOP`` hands each click to one caller only, so two flushes at once are safe.
-    """
-    client = get_redis_connection("default")
-    saved = 0
-    while entries := client.lpop(KEY, POP_SIZE):
-        batch = []
-        for entry in entries:
-            fields = json.loads(entry)
-            url_id = fields.pop("url_id")
-            batch.append((url_id, ClickDetails(**fields)))
-        flush_batch(batch)
-        saved += len(batch)
-    return saved
+    """Save every waiting click in one insert; a failed save puts them back."""
+    with (
+        app.connection_for_write() as connection,
+        connection.SimpleQueue(QUEUE) as queue,
+    ):
+        messages = []
+        while True:
+            try:
+                messages.append(queue.get_nowait())
+            except queue.Empty:
+                break
+        clicks = [
+            (m.payload["url_id"], ClickDetails(**m.payload["details"]))
+            for m in messages
+        ]
+        try:
+            flush_batch(clicks)
+        except BaseException:
+            for message in messages:
+                message.requeue()
+            raise
+        for message in messages:
+            message.ack()
+        return len(messages)

@@ -4,23 +4,23 @@ Django settings for short_url_preview project.
 Base settings shared by all environments.
 """
 
-import os
 from pathlib import Path
 
 import dj_database_url
+from decouple import Csv, config
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ.get(
-    "SECRET_KEY", "django-insecure-dev-key-change-in-production"
+SECRET_KEY = config(
+    "SECRET_KEY", default="django-insecure-dev-key-change-in-production"
 )
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.environ.get("DEBUG", "True").lower() == "true"
+DEBUG = config("DEBUG", default=True, cast=bool)
 
-ALLOWED_HOSTS = os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+ALLOWED_HOSTS = config("ALLOWED_HOSTS", default="localhost,127.0.0.1", cast=Csv())
 
 # Application definition
 INSTALLED_APPS = [
@@ -68,7 +68,7 @@ ASGI_APPLICATION = "short_url_preview.asgi.application"
 # Database
 DATABASES = {
     "default": dj_database_url.parse(
-        os.environ.get("DATABASE_URL", f"sqlite:///{BASE_DIR / 'db.sqlite3'}"),
+        config("DATABASE_URL", default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}"),
         conn_max_age=60,
     )
 }
@@ -77,23 +77,13 @@ DATABASES = {
 # Public key only (one-line PEM, \n for newlines): it checks tokens, can't make them.
 SERVICE_NAME = "preview"
 TRUSTED_ISSUER = "main-app"
-SERVICE_JWT_PUBLIC_KEY = os.environ.get("SERVICE_JWT_PUBLIC_KEY", "").replace(
+SERVICE_JWT_PUBLIC_KEY = config("SERVICE_JWT_PUBLIC_KEY", default="").replace(
     "\\n", "\n"
 )
 
 # Per-domain circuit breaker counts, shared by every worker.
-REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
+REDIS_URL = config("REDIS_URL", default="redis://localhost:6379/0")
 REDIS_TIMEOUT = 1  # seconds
-REDIS_COOLDOWN = 30  # seconds Redis is skipped after it fails
-
-# Fetching a page: timeout per attempt, attempts (first included), backoff base.
-FETCH_TIMEOUT = 10  # seconds
-FETCH_ATTEMPTS = 3
-FETCH_BACKOFF = 0.5  # seconds; doubles: 0.5 s, 1 s
-
-# A domain's circuit opens after this many failed fetches, for this long.
-BREAKER_FAIL_MAX = 3
-BREAKER_COOLDOWN = 60  # seconds
 
 # Password validation
 AUTH_PASSWORD_VALIDATORS = [
@@ -119,6 +109,8 @@ STATIC_URL = "static/"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Logging
+LOG_DIR = BASE_DIR.parent / "logs"
+LOG_DIR.mkdir(exist_ok=True)
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
@@ -130,8 +122,17 @@ LOGGING = {
     },
     "handlers": {
         "console": {"class": "logging.StreamHandler", "formatter": "json"},
+        # Gunicorn workers share this file; this handler locks it while rotating.
+        "file": {
+            "class": "concurrent_log_handler.ConcurrentRotatingFileHandler",
+            "filename": LOG_DIR / "app.log",
+            "maxBytes": 5 * 1024 * 1024,
+            "backupCount": 3,
+            "formatter": "json",
+            "encoding": "utf-8",
+        },
     },
-    "root": {"handlers": ["console"], "level": "INFO"},
+    "root": {"handlers": ["console", "file"], "level": "INFO"},
 }
 
 # drf-spectacular builds the OpenAPI schema shown at /api/docs/.

@@ -1,7 +1,7 @@
 """Where each internal service lives, and the paths of the endpoints we call.
 
 Base URLs come from settings (``.env``), so changing a host or port needs no code
-change; inside Docker the host is the service name, e.g. ``http://preview:8001``.
+change; inside Docker every service is reached through Traefik, ``http://traefik:8080``.
 """
 
 from django.conf import settings
