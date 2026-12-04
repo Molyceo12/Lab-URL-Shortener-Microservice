@@ -8,12 +8,13 @@ import pytest
 from django.db import connection
 from django.test import Client
 from django.test.utils import CaptureQueriesContext
+from kombu.exceptions import OperationalError
 
 from shortener.cache import MISSING, get_cached
 from shortener.models import ShortURL
 from shortener.services.clicks.buffer import drain
+from shortener.tasks import enqueue_click_task
 from tests.helpers import make_url
-from url_shortener import celery_app
 from url_shortener.settings import base
 
 
@@ -61,12 +62,15 @@ def test_redis_down_still_redirects(
         "default": {**settings.CACHES["default"], **base.CACHES["default"]},
     }
     settings.CACHES["default"]["LOCATION"] = dead
-    monkeypatch.setitem(celery_app.conf, "task_always_eager", False)
-    monkeypatch.setitem(celery_app.conf, "broker_url", dead)
+
+    def broker_down(*_: Any, **__: Any) -> None:
+        """RabbitMQ can't be reached either: the click is saved directly."""
+        raise OperationalError("down")
+
+    monkeypatch.setattr(enqueue_click_task, "apply_async", broker_down)
     make_url()
     first_start = time.monotonic()
     assert client.get("/abc1234/").status_code == 302
-    drain()
     assert time.monotonic() - first_start < 2.5
     url = ShortURL.objects.get(short_code="abc1234")
     assert url.click_count == 1

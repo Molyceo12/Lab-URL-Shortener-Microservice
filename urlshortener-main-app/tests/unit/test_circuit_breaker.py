@@ -20,7 +20,6 @@ from shortener.models import ShortURL
 from shortener.services.clicks import ClickDetails
 from shortener.services.clicks.enqueue_click import enqueue_click
 from shortener.signals import _forget_again
-from shortener.tasks import flush_clicks_task
 
 
 def test_breaker_opens_and_closes() -> None:
@@ -88,9 +87,9 @@ def test_cache_helpers_trip_breaker_and_skip_when_open(
 def test_enqueue_click_flushes_at_batch_size(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The 20th click in Redis asks Celery to save the batch, once."""
+    """The 20th waiting click makes the worker save the batch, once."""
     flush_task = MagicMock()
-    monkeypatch.setattr(flush_clicks_task, "apply_async", flush_task)
+    monkeypatch.setattr("shortener.tasks.flush_clicks_task", flush_task)
     details = ClickDetails(
         ip_address="127.0.0.1", user_agent="", referrer=None, click_id="c1"
     )
@@ -98,7 +97,7 @@ def test_enqueue_click_flushes_at_batch_size(
     for _ in range(20):
         enqueue_click(1, details)
 
-    flush_task.assert_called_once_with(retry=False)
+    flush_task.assert_called_once_with()
 
 
 def test_forget_again_skips_when_open(
