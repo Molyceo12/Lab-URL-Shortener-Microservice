@@ -1,0 +1,172 @@
+# `--profile prod` runs web + worker + beat, `--profile dev` runs the `-dev` ones.
+# `migrate` runs once first; the app services wait for it.
+x-app-env: &app-env
+  DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+  CELERY_BROKER_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672//
+  # Other services are reached through Traefik's internal entrypoint, which finds
+  # them in Consul and load-balances; it isn't published, so outsiders can't use it.
+  PREVIEW_SERVICE_URL: http://traefik:8080
+  CONSUL_URL: http://consul:8500
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+
+x-base: &base
+  build: .
+  env_file: .env
+  environment: *app-env
+  restart: unless-stopped
+  volumes:
+    - app_logs:/app/logs
+  depends_on:
+    db: {condition: service_healthy}
+    redis: {condition: service_healthy}
+    rabbitmq: {condition: service_healthy}
+
+x-after-migrate: &after-migrate
+  db: {condition: service_healthy}
+  redis: {condition: service_healthy}
+  rabbitmq: {condition: service_healthy}
+  migrate: {condition: service_completed_successfully}
+
+x-app: &app
+  <<: *base
+  depends_on: *after-migrate
+  # No published port: Gunicorn registers it in Consul (gunicorn.conf.py), and
+  # Traefik routes every path the preview and Grafana don't take here.
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen(u.Request('http://localhost:8000/health/', headers={'X-Forwarded-Proto': 'https'}), timeout=5)"]
+    start_period: 30s
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    command: redis-server --appendonly yes --appendfsync always --requirepass ${REDIS_PASSWORD}
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 5s
+      retries: 10
+
+  # Celery broker and the click queue. Its data dir is named after the hostname,
+  # so the hostname is fixed to keep the volume's queues across restarts.
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    hostname: rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?set RABBITMQ_USER in .env}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      retries: 10
+
+  migrate:
+    <<: *base
+    restart: "no"
+    command: python manage.py migrate --noinput
+
+  web:
+    <<: *app
+    profiles: ["prod"]
+
+  web-dev:
+    <<: *app
+    profiles: ["dev"]
+    command: gunicorn "url_shortener.factory:create_app('dev')" --bind 0.0.0.0:8000 --reload
+
+  worker: &worker
+    <<: *base
+    profiles: ["prod"]
+    depends_on: *after-migrate
+    command: celery -A url_shortener worker -l info
+
+  worker-dev: &worker-dev
+    <<: *worker
+    profiles: ["dev"]
+    environment:
+      <<: *app-env
+      DJANGO_SETTINGS_MODULE: url_shortener.settings.dev
+
+  # One scheduler only: workers can be scaled, the schedule still runs once.
+  beat:
+    <<: *worker
+    command: celery -A url_shortener beat -l info -s /tmp/celerybeat-schedule
+
+  beat-dev:
+    <<: *worker-dev
+    command: celery -A url_shortener beat -l info -s /tmp/celerybeat-schedule
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    environment:
+      METRICS_TOKEN: ${METRICS_TOKEN:?set METRICS_TOKEN in .env}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        printf %s "$$METRICS_TOKEN" > /tmp/metrics_token &&
+        exec /bin/prometheus --config.file=/etc/prometheus/prometheus.yml
+        --storage.tsdb.path=/prometheus --storage.tsdb.retention.time=7d
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.67.0
+    restart: unless-stopped
+    environment:
+      REDIS_ADDR: redis://:${REDIS_PASSWORD}@redis:6379
+    depends_on: [redis]
+
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.16.0
+    restart: unless-stopped
+    environment:
+      DATA_SOURCE_NAME: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}?sslmode=disable
+    depends_on: [db]
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
+      # Served by the gateway under /grafana/.
+      GF_SERVER_ROOT_URL: "%(protocol)s://%(domain)s/grafana/"
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.grafana.rule=PathPrefix(`/grafana`)
+      - traefik.http.routers.grafana.entrypoints=web
+      - traefik.http.services.grafana.loadbalancer.server.port=3000
+    volumes:
+      - ./observability/grafana/datasources.yml:/etc/grafana/provisioning/datasources/datasources.yml:ro
+      - ./observability/grafana/dashboards.yml:/etc/grafana/provisioning/dashboards/dashboards.yml:ro
+      - ./observability/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on: [prometheus]
+
+volumes:
+  postgres_data:
+  redis_data:
+  rabbitmq_data:
+  app_logs:
+  prometheus_data:
+  grafana_data:

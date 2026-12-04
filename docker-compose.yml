@@ -1,142 +1,74 @@
-# `--profile prod` runs web + worker + beat, `--profile dev` runs the `-dev` ones.
-# `migrate` runs once first; the app services wait for it.
-x-app-env: &app-env
-  DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
-
-x-base: &base
-  build: .
-  env_file: .env
-  environment: *app-env
-  restart: unless-stopped
-  volumes:
-    - app_logs:/app/logs
-  depends_on:
-    db: {condition: service_healthy}
-    redis: {condition: service_healthy}
-
-x-after-migrate: &after-migrate
-  db: {condition: service_healthy}
-  redis: {condition: service_healthy}
-  migrate: {condition: service_completed_successfully}
-
-x-app: &app
-  <<: *base
-  depends_on: *after-migrate
-  ports:
-    - "8000:8000"
-  healthcheck:
-    test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen(u.Request('http://localhost:8000/health/', headers={'X-Forwarded-Proto': 'https'}), timeout=5)"]
-    start_period: 30s
+# Starts both apps behind Traefik, the only published port (:80).
+include:
+  - path: urlshortener-main-app/docker-compose.yml
+    env_file: urlshortener-main-app/.env
+  - path: url-preview/docker-compose.yml
 
 services:
-  db:
-    image: postgres:16
+  # Service registry: each app container registers its own address and health check.
+  # Server mode with its data on a volume, so registrations survive a restart.
+  # No ACL token: no published port or route, so only containers here reach it.
+  consul:
+    image: hashicorp/consul:1.20
     restart: unless-stopped
+    command: agent -server -bootstrap-expect=1 -client=0.0.0.0 -data-dir=/consul/data
     environment:
-      POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      CONSUL_BIND_INTERFACE: eth0
     volumes:
-      - postgres_data:/var/lib/postgresql/data
-    ports:
-      - "5433:5432"
+      - consul_data:/consul/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      test: ["CMD", "consul", "members"]
       interval: 5s
       retries: 10
 
-  redis:
-    image: redis:7
-    restart: unless-stopped
-    ports:
-      - "6380:6379"
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      retries: 10
-
-  migrate:
-    <<: *base
-    restart: "no"
-    command: python manage.py migrate --noinput
-
-  web:
-    <<: *app
-    profiles: ["prod"]
-
-  web-dev:
-    <<: *app
-    profiles: ["dev"]
-    command: gunicorn "url_shortener.factory:create_app('dev')" --bind 0.0.0.0:8000 --reload
-
-  worker: &worker
-    <<: *base
-    profiles: ["prod"]
-    depends_on: *after-migrate
-    command: celery -A url_shortener worker -l info
-
-  worker-dev: &worker-dev
-    <<: *worker
-    profiles: ["dev"]
-    environment:
-      <<: *app-env
-      DJANGO_SETTINGS_MODULE: url_shortener.settings.dev
-
-  # One scheduler only: workers can be scaled, the schedule still runs once.
-  beat:
-    <<: *worker
-    command: celery -A url_shortener beat -l info -s /tmp/celerybeat-schedule
-
-  beat-dev:
-    <<: *worker-dev
-    command: celery -A url_shortener beat -l info -s /tmp/celerybeat-schedule
-
-  prometheus:
-    image: prom/prometheus:v3.5.0
+  # Tracing: the apps send spans to :4318 (OpenTelemetry); the UI is at
+  # http://jaeger.localhost, behind the dashboard login.
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
     restart: unless-stopped
     environment:
-      METRICS_TOKEN: ${METRICS_TOKEN:?set METRICS_TOKEN in .env}
-    entrypoint: ["/bin/sh", "-c"]
+      COLLECTOR_OTLP_ENABLED: "true"
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.jaeger.rule=Host(`jaeger.localhost`)
+      - traefik.http.routers.jaeger.entrypoints=web
+      - traefik.http.routers.jaeger.middlewares=dashboard-auth@docker
+      - traefik.http.services.jaeger.loadbalancer.server.port=16686
+
+  traefik:
+    image: traefik:v3.6
+    restart: unless-stopped
     command:
-      - >-
-        printf %s "$$METRICS_TOKEN" > /tmp/metrics_token &&
-        exec /bin/prometheus --config.file=/etc/prometheus/prometheus.yml
-        --storage.tsdb.path=/prometheus --storage.tsdb.retention.time=7d
-    volumes:
-      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - prometheus_data:/prometheus
-
-  redis-exporter:
-    image: oliver006/redis_exporter:v1.67.0
-    restart: unless-stopped
-    environment:
-      REDIS_ADDR: redis://redis:6379
-      REDIS_EXPORTER_CHECK_SINGLE_KEYS: db1=celery
-    depends_on: [redis]
-
-  postgres-exporter:
-    image: quay.io/prometheuscommunity/postgres-exporter:v0.16.0
-    restart: unless-stopped
-    environment:
-      DATA_SOURCE_NAME: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}?sslmode=disable
-    depends_on: [db]
-
-  grafana:
-    image: grafana/grafana:12.1.0
-    restart: unless-stopped
+      # Grafana and the dashboard come from Docker labels; the apps from Consul.
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --providers.consulcatalog=true
+      - --providers.consulcatalog.endpoint.address=consul:8500
+      - --providers.consulcatalog.exposedbydefault=false
+      # web (:80) is public; internal (:8080) isn't published, so only containers
+      # reach it: services call each other's private APIs through it.
+      - --entrypoints.web.address=:80
+      - --entrypoints.internal.address=:8080
+      - --api.dashboard=true
     ports:
-      - "3000:3000"
-    environment:
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
+      - "80:80"
     volumes:
-      - ./observability/grafana/datasources.yml:/etc/grafana/provisioning/datasources/datasources.yml:ro
-      - ./observability/grafana/dashboards.yml:/etc/grafana/provisioning/dashboards/dashboards.yml:ro
-      - ./observability/grafana/dashboards:/etc/grafana/dashboards:ro
-      - grafana_data:/var/lib/grafana
-    depends_on: [prometheus]
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      consul: {condition: service_healthy}
+    labels:
+      - traefik.enable=true
+      # 100 requests a minute per client IP, up to 20 at once; over that → 429.
+      # Used by the app routes; counted per Traefik copy.
+      - traefik.http.middlewares.api-limit.ratelimit.average=100
+      - traefik.http.middlewares.api-limit.ratelimit.period=1m
+      - traefik.http.middlewares.api-limit.ratelimit.burst=20
+      # Dashboard at http://traefik.localhost, behind a login (it has none itself).
+      - traefik.http.routers.dashboard.rule=Host(`traefik.localhost`)
+      - traefik.http.routers.dashboard.entrypoints=web
+      - traefik.http.routers.dashboard.service=api@internal
+      - traefik.http.routers.dashboard.middlewares=dashboard-auth
+      - traefik.http.middlewares.dashboard-auth.basicauth.users=${TRAEFIK_DASHBOARD_USERS:-}
 
 volumes:
-  postgres_data:
-  app_logs:
-  prometheus_data:
-  grafana_data:
+  consul_data:

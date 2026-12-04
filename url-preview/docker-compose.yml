@@ -1,0 +1,44 @@
+# `--profile prod` runs `preview`, `--profile dev` runs `preview-dev` (code mounted,
+# reloads on change). The root .env sets COMPOSE_PROFILES=prod, so prod is the default.
+x-preview: &preview
+  build:
+    context: .
+    dockerfile: Dockerfile
+  env_file: .env
+  environment:
+    REDIS_URL: redis://preview-redis:6379/0
+    CONSUL_URL: http://consul:8500
+    OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+    # Traefik forwards with Host: traefik:8080 (internal) or localhost (docs).
+    ALLOWED_HOSTS: localhost,traefik
+  depends_on:
+    preview-redis: {condition: service_healthy}
+  restart: unless-stopped
+  # No labels: Gunicorn registers each copy in Consul (gunicorn.conf.py) with its
+  # Traefik routes, so `docker compose up --scale preview=3` is load-balanced.
+
+services:
+  preview:
+    <<: *preview
+    profiles: ["prod"]
+
+  preview-dev:
+    <<: *preview
+    profiles: ["dev"]
+    command: gunicorn "short_url_preview.factory:create_app('dev')" --bind 0.0.0.0:8001 --reload
+    volumes:
+      - .:/app
+
+  preview-redis:
+    image: redis:7
+    restart: unless-stopped
+    command: redis-server --appendonly yes --appendfsync always
+    volumes:
+      - preview_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+volumes:
+  preview_redis_data:

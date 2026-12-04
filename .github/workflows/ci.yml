@@ -1,4 +1,4 @@
-# Lint, type-check and test every push and every pull request into develop or main.
+# Check, test and build both apps on every push and pull request into develop or main.
 name: CI
 
 on:
@@ -8,47 +8,109 @@ on:
     branches: [develop, main]
 
 jobs:
-  check:
+  # The same tools as the pre-commit hooks, run from each app's folder.
+  main-hooks:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: urlshortener-main-app
     env:
       # From the repo's Actions secrets, never written in this file.
       SECRET_KEY: ${{ secrets.SECRET_KEY }}
+      PREVIEW_SERVICE_URL: http://traefik:8080
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
       - name: Install dependencies
         run: |
           pip install poetry==2.5.1
           poetry install --no-root
-
       - name: Ruff
         run: poetry run ruff check .
-
       - name: Black
         run: poetry run black --check .
-
       - name: Pylint
         run: poetry run pylint accounts shortener url_shortener tests
-
       - name: Mypy
         run: poetry run mypy .
-
       - name: Migrations match the models
         run: poetry run python manage.py makemigrations --check --dry-run
 
+  main-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: urlshortener-main-app
+    env:
+      SECRET_KEY: ${{ secrets.SECRET_KEY }}
+      PREVIEW_SERVICE_URL: http://traefik:8080
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          pip install poetry==2.5.1
+          poetry install --no-root
       - name: Tests
         run: poetry run pytest --cov
 
-  docker:
-    # Only after every check and test has passed.
-    needs: check
+  main-image:
+    # Only after the checks and tests have passed.
+    needs: [main-hooks, main-tests]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Build the main app image
+        run: docker build -t url-shortener urlshortener-main-app
 
-      - name: Build the Docker image
-        run: docker build -t url-shortener .
+  preview-hooks:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: url-preview
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          pip install poetry==2.5.1
+          poetry install --no-root
+      - name: Ruff
+        run: poetry run ruff check .
+      - name: Black
+        run: poetry run black --check .
+      - name: Pylint
+        run: poetry run pylint preview_app short_url_preview factory tests manage.py
+      - name: Mypy
+        run: poetry run mypy .
+
+  preview-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: url-preview
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          pip install poetry==2.5.1
+          poetry install --no-root
+      - name: Tests
+        run: poetry run pytest
+
+  preview-image:
+    needs: [preview-hooks, preview-tests]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the preview image
+        run: docker build -t url-preview url-preview

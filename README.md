@@ -1,177 +1,93 @@
-# URL Shortener Microservice
+# URL Shortener Microservices
 
-A URL shortener (like Bitly) built with Django and Django REST Framework.
+Two Django services behind one API gateway (Traefik). Only the gateway's port 80
+is published; the services, Postgres and Grafana are reachable only inside Docker.
 
-![Python](https://img.shields.io/badge/python-3.11%2B-blue)
-![Django](https://img.shields.io/badge/Django-5.2%20LTS-0C4B33)
+| Folder | Service | Internal port |
+|---|---|---|
+| [urlshortener-main-app](urlshortener-main-app/) | the URL shortener | 8000 |
+| [url-preview](url-preview/) | page title, description and favicon | 8001 |
 
-## Architecture
+## API gateway
 
 ```mermaid
 graph LR
-    Client((Client)) --> Web(Gunicorn<br/>8000)
-
-    subgraph Django
-        Auth(Auth + upgrade<br/>/api/v1/auth/)
-        URLs(URL API<br/>/api/v1/urls/)
-        Analytics(Analytics<br/>/api/v1/analytics/)
-        Redirect(Redirect<br/>/code/)
-        Health(Health<br/>/health/)
-    end
-
-    Web --> Auth & URLs & Analytics & Redirect & Health
-
-    Auth --> DB[(PostgreSQL)]
-    URLs --> DB
-    Analytics --> DB
-    Redirect -->|cache| Redis[(Redis)]
-    Redirect -->|miss| DB
-    Redirect -->|click task| Redis
-    Health --> DB & Redis
-
-    Redis --> Worker(Celery worker)
-    Beat(Celery Beat) -->|nightly archive| Redis
-    Worker --> DB
-
-    Web -.-> Log[/logs/app.log/]
-    Worker -.-> Log
-
-    Prometheus(Prometheus) -.->|/metrics| Web
-    Prometheus -.-> RE(Redis exporter) -.-> Redis
-    Prometheus -.-> PE(Postgres exporter) -.-> DB
-    Grafana(Grafana<br/>3000) -.-> Prometheus
+    Client((Client)) --> Traefik(Traefik :80)
+    Traefik -->|/api/v1/preview/docs/ only| Preview(url-preview :8001)
+    Main -->|http://preview:8001/api/v1/preview/| Preview
+    Traefik -->|/grafana/| Grafana(Grafana :3000)
+    Traefik -->|everything else| Main(main app :8000)
 ```
 
-## Setup
+Run both apps behind the gateway (each app reads its own `.env`):
 
 ```bash
-git clone https://github.com/Molyceo12/Lab-URL-Shortener-Microservice.git
-cd Lab-URL-Shortener-Microservice
-cp .env.example .env               # fill in the values
-python -c "import secrets; print(secrets.token_urlsafe(50))"   # SECRET_KEY (32+ chars), METRICS_TOKEN
+cp .env.example .env              # COMPOSE_PROFILES=prod
+docker compose up --build -d
 ```
-
-Docker, prod (Gunicorn, 3 workers):
-
-```bash
-docker compose --profile prod up --build -d
-docker compose exec web python manage.py createsuperuser
-docker compose logs -f web
-```
-
-Docker, dev (auto-reload, seeders):
-
-```bash
-docker compose --profile dev up --build -d
-docker compose exec web-dev python manage.py seed_dev
-docker compose exec web-dev python manage.py createsuperuser
-docker compose logs -f web-dev
-```
-
-Docker, other:
-
-```bash
-docker compose ps                     # status (web shows healthy)
-docker compose logs -f worker         # Celery worker
-docker compose logs -f beat           # Celery Beat: one scheduler, runs the nightly archive
-docker compose up -d --scale worker=3 # more workers; the schedule still runs once
-docker compose down                   # stop
-docker compose down -v                # stop and delete data
-```
-
-Pre-commit hooks (ruff, Black, pylint, mypy):
-
-```bash
-python -m pip install poetry && python -m poetry install   # tools for hooks and tests
-python -m poetry run pre-commit install           # run on every commit
-python -m poetry run pre-commit run --all-files   # run now
-```
-
-Tests:
-
-```bash
-python -m poetry run python -m pytest --cov
-python -m poetry run python -m pytest tests/unit
-python -m poetry run python -m pytest tests/integration
-```
-
-## Links
 
 | What | URL |
 |---|---|
-| Swagger | http://localhost:8000/api/docs/ |
-| Admin | http://localhost:8000/admin/ |
-| Health | http://localhost:8000/health/ |
-| Grafana (dashboard "URL Shortener") | http://localhost:3000 |
+| Main app (API, Swagger, health) | http://localhost/api/v1/urls/ , http://localhost/api/docs/ , http://localhost/health/ |
+| Preview Swagger (the API itself is internal only) | http://localhost/api/v1/preview/docs/ |
+| Grafana (its own login) | http://localhost/grafana/ |
+| Traefik dashboard (login from `TRAEFIK_DASHBOARD_USERS`) | http://traefik.localhost/dashboard/ |
+| Jaeger tracing (same login as the dashboard) | http://jaeger.localhost |
+| Postgres | not published: `docker compose exec db psql -U <user> <db>` |
 
-## API endpoints
+The gateway rate-limits the app routes: 100 requests a minute per IP, up to 20 at
+once (`429` over that). The apps keep their own stricter limits (login, register).
 
-| Method | Route | What it does |
-|---|---|---|
-| `POST` | `/api/v1/auth/register/` | create an account |
-| `POST` | `/api/v1/auth/login/` | access and refresh tokens in HttpOnly cookies (not in the JSON) |
-| `POST` | `/api/v1/auth/refresh/` | new access cookie replaces the expired one; new refresh cookie (old one stops working) |
-| `POST` | `/api/v1/auth/logout/` | log out: both tokens stop working, both cookies deleted |
-| `POST` | `/api/v1/account/upgrade/` | switch between Free and Premium |
-| `POST` | `/api/v1/urls/` | create a short URL |
-| `GET` | `/api/v1/urls/` | list your URLs (`?status=`, `?ordering=popular`, `?tag=`) |
-| `GET` | `/api/v1/urls/<short_code>/` | one URL with `clicks_by_country` |
-| `PUT` / `PATCH` | `/api/v1/urls/<short_code>/` | update a URL |
-| `DELETE` | `/api/v1/urls/<short_code>/` | delete a URL |
-| `GET` | `/api/v1/analytics/<short_code>/` | analytics (Premium) |
-| `GET` | `/<short_code or alias>/` | redirect |
-| `GET` | `/health/` | database and Redis status |
+The dashboard has no login of its own, so it stays locked until `.env` has a user:
 
-After login the browser sends the `access` cookie with every request, Swagger
-included, so no **Authorize** step is needed. A `Bearer` header still works and
-wins over the cookie. When the access token expires (401), call
-`/api/v1/auth/refresh/`.
+```bash
+docker run --rm httpd:2.4-alpine htpasswd -nbB admin <password>
+# put the output in .env as TRAEFIK_DASHBOARD_USERS=..., with every $ doubled ($$)
+```
 
-**Why tokens are in cookies, not the JSON** (the brief says login returns them):
-login does return both tokens, as `HttpOnly` cookies. JavaScript can't read
-those, so an XSS bug can't steal a token; a token in the JSON would end up in
-`localStorage`, where any script can read it. `SameSite=Strict` keeps other sites
-from sending the cookies. Postman and Swagger keep cookies too, so nothing extra
-is needed to test.
+Routes are Docker labels on each app's service, so adding a service means adding
+labels, not editing the gateway. Run one profile at a time (`prod` or `dev`):
+`web` and `web-dev` share the main route.
 
-**Why `IsOwner`, not `IsOwnerOrReadOnly`** (named in the brief): with
-`IsOwnerOrReadOnly` anyone logged in could read any URL's details (target, clicks,
-countries) just by guessing its 7-character code. `IsOwner` keeps reads private
-too: only the owner can see, change or delete a URL. Anyone can still follow the
-public redirect `/<short_code>/`.
+## Tracing
 
-If Redis is down, redirects still work: the URL is read from the database and
-the click is not counted (a warning is logged).
+Both apps send OpenTelemetry traces to Jaeger: each request, database query, call to
+the preview and Celery task, joined into one trace across services. Open
+http://jaeger.localhost (the Traefik dashboard login), pick `main` or `preview`, then
+**Find Traces**. Tracing is on only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, which
+compose does (`http://jaeger:4318`).
 
-Redirects are cached for up to 1 hour; unknown codes are cached as "missing"
-for 60 s, so repeats of a fake code skip the database. A change deletes the keys
-on commit and again 5 s later.
+Useful **Tags** filters (the failing step is shown in red; click it for details):
 
-Login and register are rate limited per IP. The IP is the connection's, not
-`X-Forwarded-For`, so a faked header doesn't reset the limit; behind a proxy set
-`NUM_PROXIES=1` in `.env`.
-
-| Endpoint | Limit |
+| Tag | Finds |
 |---|---|
-| login | 5 per minute per IP, and 5 wrong passwords per 10 minutes per email |
-| register | 5 per 3 minutes per IP |
+| `error=true` | requests that failed |
+| `http.status_code=500` | server errors |
+| `http.status_code=404` | not found |
+| `http.method=POST` | POST requests only |
+| `http.route=api/v1/urls/` | one endpoint |
 
-The per-email limit stops many IPs together from guessing one account's password.
-Only wrong passwords count, and a right one clears them, so normal logins never
-add up. **Trade-off:** after 5 wrong tries the email is blocked for 10 minutes,
-for the owner too; that is the price of stopping guessing from many IPs.
+**Min Duration** (e.g. `500ms`) finds slow requests.
 
-If Redis is down, login and register return `503` instead of running with no
-limit. **Why:** the limit protects passwords, so it fails closed: a few seconds
-without login is safer than unlimited guessing. Redirects and the other APIs
-keep working.
+## Service-to-service auth
 
-Analytics runs its three click queries (per day, by country, referrers) at the
-same time, each in its own thread (`run_together`). **Why only there:** each
-thread opens a new database connection (a few ms). That pays off for analytics,
-whose GROUP BYs grow with a URL's clicks, but not for 1 ms lookups, so auth,
-create checks, redirects, pagination and `/health/` run their queries one by one.
+The main app calls the preview API with `Authorization: Bearer <JWT>`. The token is
+signed **RS256** with the main app's private key, names `iss=main-app` and
+`aud=preview`, and expires after 60 s; a new one is signed for every call (no refresh
+token). The preview holds only the public key: it can check tokens, not make them.
+Without a valid token the preview answers `403`; its Swagger docs stay public.
 
-Each click carries a `click_id` (UUID) made by the redirect. If a worker crashes
-after saving but before the ack, the re-run task finds the `click_id` saved and
-skips it: a click is never lost and never counted twice.
+Make a key pair once (Git Bash) and print each key as one line for `.env`:
+
+```bash
+openssl genrsa -out private.pem 2048
+openssl rsa -in private.pem -pubout -out public.pem
+awk '{printf "%s\\n", $0}' private.pem; echo
+awk '{printf "%s\\n", $0}' public.pem; echo
+rm private.pem public.pem
+```
+
+- `urlshortener-main-app/.env` → `SERVICE_JWT_PRIVATE_KEY=...`
+- `url-preview/.env` → `SERVICE_JWT_PUBLIC_KEY=...`
+
+Keys are one-line PEM (`\n` for newlines) and never committed.
