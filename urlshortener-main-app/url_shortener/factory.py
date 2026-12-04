@@ -10,6 +10,8 @@ import os
 from django.core.handlers.wsgi import WSGIHandler
 from django.core.wsgi import get_wsgi_application
 
+from url_shortener.network.tracing import setup_tracing
+
 SETTINGS = {
     "prod": "url_shortener.settings.prod",
     "dev": "url_shortener.settings.dev",
@@ -24,4 +26,5 @@ def create_app(mode: str | None = None, env_file: str | None = None) -> WSGIHand
         os.environ["DJANGO_SETTINGS_MODULE"] = SETTINGS[mode]
     if env_file:
         os.environ["ENV_FILE"] = env_file
+    setup_tracing()
     return get_wsgi_application()

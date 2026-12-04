@@ -28,10 +28,11 @@ docker compose up --build -d
 
 | What | URL |
 |---|---|
-| Main app (API, Swagger, admin, health) | http://localhost/api/v1/urls/ , http://localhost/api/docs/ , http://localhost/admin/ |
+| Main app (API, Swagger, health) | http://localhost/api/v1/urls/ , http://localhost/api/docs/ , http://localhost/health/ |
 | Preview Swagger (the API itself is internal only) | http://localhost/api/v1/preview/docs/ |
 | Grafana (its own login) | http://localhost/grafana/ |
 | Traefik dashboard (login from `TRAEFIK_DASHBOARD_USERS`) | http://traefik.localhost/dashboard/ |
+| Jaeger tracing (same login as the dashboard) | http://jaeger.localhost |
 | Postgres | not published: `docker compose exec db psql -U <user> <db>` |
 
 The gateway rate-limits the app routes: 100 requests a minute per IP, up to 20 at
@@ -47,6 +48,26 @@ docker run --rm httpd:2.4-alpine htpasswd -nbB admin <password>
 Routes are Docker labels on each app's service, so adding a service means adding
 labels, not editing the gateway. Run one profile at a time (`prod` or `dev`):
 `web` and `web-dev` share the main route.
+
+## Tracing
+
+Both apps send OpenTelemetry traces to Jaeger: each request, database query, call to
+the preview and Celery task, joined into one trace across services. Open
+http://jaeger.localhost (the Traefik dashboard login), pick `main` or `preview`, then
+**Find Traces**. Tracing is on only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, which
+compose does (`http://jaeger:4318`).
+
+Useful **Tags** filters (the failing step is shown in red; click it for details):
+
+| Tag | Finds |
+|---|---|
+| `error=true` | requests that failed |
+| `http.status_code=500` | server errors |
+| `http.status_code=404` | not found |
+| `http.method=POST` | POST requests only |
+| `http.route=api/v1/urls/` | one endpoint |
+
+**Min Duration** (e.g. `500ms`) finds slow requests.
 
 ## Service-to-service auth
 

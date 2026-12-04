@@ -6,15 +6,34 @@ include:
 
 services:
   # Service registry: each app container registers its own address and health check.
-  # No published port: only Traefik and the apps reach it.
+  # Server mode with its data on a volume, so registrations survive a restart.
+  # No ACL token: no published port or route, so only containers here reach it.
   consul:
     image: hashicorp/consul:1.20
     restart: unless-stopped
-    command: agent -dev -client=0.0.0.0
+    command: agent -server -bootstrap-expect=1 -client=0.0.0.0 -data-dir=/consul/data
+    environment:
+      CONSUL_BIND_INTERFACE: eth0
+    volumes:
+      - consul_data:/consul/data
     healthcheck:
       test: ["CMD", "consul", "members"]
       interval: 5s
       retries: 10
+
+  # Tracing: the apps send spans to :4318 (OpenTelemetry); the UI is at
+  # http://jaeger.localhost, behind the dashboard login.
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    restart: unless-stopped
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.jaeger.rule=Host(`jaeger.localhost`)
+      - traefik.http.routers.jaeger.entrypoints=web
+      - traefik.http.routers.jaeger.middlewares=dashboard-auth@docker
+      - traefik.http.services.jaeger.loadbalancer.server.port=16686
 
   traefik:
     image: traefik:v3.6
@@ -50,3 +69,6 @@ services:
       - traefik.http.routers.dashboard.service=api@internal
       - traefik.http.routers.dashboard.middlewares=dashboard-auth
       - traefik.http.middlewares.dashboard-auth.basicauth.users=${TRAEFIK_DASHBOARD_USERS:-}
+
+volumes:
+  consul_data:

@@ -1,5 +1,6 @@
 """Save a batch of clicks with one bulk insert."""
 
+import logging
 from collections import Counter
 
 from django.db import transaction
@@ -8,6 +9,8 @@ from django.db.models import F
 from shortener.models import Click, ShortURL
 from shortener.services import geo
 from shortener.services.clicks.click_details import ClickDetails
+
+logger = logging.getLogger(__name__)
 
 
 @transaction.atomic
@@ -44,3 +47,6 @@ def flush_batch(batch: list[tuple[int, ClickDetails]]) -> None:
     )
     for url_id, count in Counter(url_id for url_id, _ in new).items():
         ShortURL.objects.filter(pk=url_id).update(click_count=F("click_count") + count)
+    for url_id, d in new:
+        country, city = places.get(d.ip_address or "", (None, None))
+        logger.debug("Click on url_id=%s country=%s city=%s", url_id, country, city)

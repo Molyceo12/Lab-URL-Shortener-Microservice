@@ -22,6 +22,10 @@ dependencies = [
     "pyjwt[crypto] (>=2.10,<3.0)",
     "python-decouple (>=3.8,<4.0)",
     "concurrent-log-handler (>=0.9,<1.0)",
+    "opentelemetry-sdk (>=1.45.3,<2.0.0)",
+    "opentelemetry-exporter-otlp-proto-http (>=1.45.3,<2.0.0)",
+    "opentelemetry-instrumentation-django (>=0.66b3,<0.67)",
+    "opentelemetry-instrumentation-requests (>=0.66b3,<0.67)",
 ]
 
 [dependency-groups]

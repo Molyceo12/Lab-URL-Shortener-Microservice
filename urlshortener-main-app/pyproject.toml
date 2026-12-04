@@ -27,6 +27,12 @@ dependencies = [
     "httpx (>=0.28,<0.29)",
     "tenacity (>=9.1,<10.0)",
     "pyjwt[crypto] (>=2.10,<3.0)",
+    "opentelemetry-sdk (>=1.45.3,<2.0.0)",
+    "opentelemetry-exporter-otlp-proto-http (>=1.45.3,<2.0.0)",
+    "opentelemetry-instrumentation-django (>=0.66b3,<0.67)",
+    "opentelemetry-instrumentation-httpx (>=0.66b3,<0.67)",
+    "opentelemetry-instrumentation-psycopg (>=0.66b3,<0.67)",
+    "opentelemetry-instrumentation-celery (>=0.66b3,<0.67)",
 ]
 
 [tool.poetry]
@@ -100,8 +106,13 @@ module = ["decouple", "celery", "celery.*", "django_redis", "django_redis.*", "d
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-module = ["shortener.tasks"]
+module = ["shortener.tasks", "url_shortener.celery"]
 disallow_untyped_decorators = false
+
+# OpenTelemetry's Celery instrumentor has no type hints.
+[[tool.mypy.overrides]]
+module = ["url_shortener.network.tracing"]
+disallow_untyped_calls = false
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "url_shortener.settings.dev"

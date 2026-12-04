@@ -7,6 +7,7 @@ x-app-env: &app-env
   # them in Consul and load-balances; it isn't published, so outsiders can't use it.
   PREVIEW_SERVICE_URL: http://traefik:8080
   CONSUL_URL: http://consul:8500
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
 
 x-base: &base
   build: .

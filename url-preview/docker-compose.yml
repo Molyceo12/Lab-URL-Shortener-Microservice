@@ -8,6 +8,7 @@ x-preview: &preview
   environment:
     REDIS_URL: redis://preview-redis:6379/0
     CONSUL_URL: http://consul:8500
+    OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
     # Traefik forwards with Host: traefik:8080 (internal) or localhost (docs).
     ALLOWED_HOSTS: localhost,traefik
   depends_on:
