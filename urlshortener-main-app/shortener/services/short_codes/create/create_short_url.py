@@ -6,7 +6,7 @@ from typing import Any
 from django.db import IntegrityError, transaction
 
 from shortener.models import ShortURL
-from shortener.services.short_codes.codes import code_for
+from shortener.services.short_codes.codes import assign_code
 from shortener.services.short_codes.tags import set_tags
 from shortener.utils.messages import ALIAS_TAKEN
 from shortener.validations.tier import check_active_limit
@@ -24,8 +24,7 @@ def create_short_url(
     """Save a long URL; an owner who already has it gets that row, updated.
 
     One row per long URL keeps its clicks together, so the details sent (title,
-    alias, expiry, tags...) are saved on it. A new row's code comes from its ID,
-    so codes never clash.
+    alias, expiry, tags...) are saved on it. A new row gets a random code.
     """
     own = owners_row(owner, original_url)
     if own is not None:
@@ -42,8 +41,7 @@ def create_short_url(
         if own is None:
             raise Conflict(ALIAS_TAKEN) from None
         return resubmit(own, tags, details)
-    url.short_code = code_for(url.pk)
-    url.save(update_fields=["short_code"])
+    assign_code(url)
     if tags:
         set_tags(url, tags)
     add_preview(url)
